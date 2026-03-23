@@ -1,0 +1,115 @@
+import { turso } from '@/lib/turso';
+import { DEMO_PROJECTS } from '@/lib/constants';
+import { NextResponse } from 'next/server';
+
+// GET /api/projects/[id] — Get single project
+export async function GET(request, { params }) {
+  const { id } = await params;
+
+  if (!turso) {
+    const project = DEMO_PROJECTS.find(p => p.id === id);
+    if (!project) return NextResponse.json({ error: 'Not found', isDemo: true }, { status: 404 });
+    return NextResponse.json({ data: project, isDemo: true });
+  }
+
+  try {
+    const result = await turso.execute({ sql: 'SELECT * FROM projects WHERE id = ?', args: [id] });
+    if (result.rows.length === 0) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+    const row = result.rows[0];
+    return NextResponse.json({
+      data: {
+        ...row,
+        ai_tools: JSON.parse(row.ai_tools || '[]'),
+        progress_percent: Number(row.progress_percent),
+        difficulty: Number(row.difficulty),
+      },
+      isDemo: false,
+    });
+  } catch (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+// PUT /api/projects/[id] — Update project
+export async function PUT(request, { params }) {
+  const { id } = await params;
+
+  if (!turso) {
+    const index = DEMO_PROJECTS.findIndex(p => p.id === id);
+    if (index === -1) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    const body = await request.json();
+    DEMO_PROJECTS[index] = {
+      ...DEMO_PROJECTS[index],
+      ...body,
+      updated_at: new Date().toISOString(),
+    };
+    return NextResponse.json({ data: DEMO_PROJECTS[index] });
+  }
+
+  try {
+    const body = await request.json();
+    const now = new Date().toISOString();
+
+    // Build SET clause dynamically
+    const fields = ['name', 'description', 'status', 'progress_percent', 'difficulty', 'ai_tools', 'created_by', 'assigned_to', 'github_repo', 'github_clone_path', 'architecture_overview', 'setup_guide', 'next_actions'];
+    const setClauses = [];
+    const args = [];
+
+    for (const field of fields) {
+      if (body[field] !== undefined) {
+        setClauses.push(`${field} = ?`);
+        if (field === 'ai_tools') {
+          args.push(JSON.stringify(body[field]));
+        } else {
+          args.push(body[field]);
+        }
+      }
+    }
+
+    setClauses.push('updated_at = ?');
+    args.push(now);
+    args.push(id);
+
+    await turso.execute({
+      sql: `UPDATE projects SET ${setClauses.join(', ')} WHERE id = ?`,
+      args,
+    });
+
+    const result = await turso.execute({ sql: 'SELECT * FROM projects WHERE id = ?', args: [id] });
+    if (result.rows.length === 0) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+    const row = result.rows[0];
+    return NextResponse.json({
+      data: {
+        ...row,
+        ai_tools: JSON.parse(row.ai_tools || '[]'),
+        progress_percent: Number(row.progress_percent),
+        difficulty: Number(row.difficulty),
+      },
+    });
+  } catch (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+// DELETE /api/projects/[id] — Delete project
+export async function DELETE(request, { params }) {
+  const { id } = await params;
+
+  if (!turso) {
+    const index = DEMO_PROJECTS.findIndex(p => p.id === id);
+    if (index === -1) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    DEMO_PROJECTS.splice(index, 1);
+    return NextResponse.json({ success: true });
+  }
+
+  try {
+    await turso.execute({ sql: 'DELETE FROM projects WHERE id = ?', args: [id] });
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}

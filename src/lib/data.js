@@ -1,0 +1,218 @@
+// Data layer — uses API routes for server-side Turso access
+
+// ── Projects ──
+
+export async function getProjects() {
+  try {
+    const res = await fetch('/api/projects');
+    const json = await res.json();
+    return { data: json.data || [], error: json.error || null, isDemo: json.isDemo || false };
+  } catch (error) {
+    return { data: [], error: error.message, isDemo: false };
+  }
+}
+
+export async function getProject(id) {
+  try {
+    const res = await fetch(`/api/projects/${id}`);
+    const json = await res.json();
+    if (!res.ok) return { data: null, error: json.error, isDemo: json.isDemo || false };
+    return { data: json.data, error: null, isDemo: json.isDemo || false };
+  } catch (error) {
+    return { data: null, error: error.message, isDemo: false };
+  }
+}
+
+export async function createProject(project) {
+  try {
+    const res = await fetch('/api/projects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(project),
+    });
+    const json = await res.json();
+    return { data: json.data || null, error: json.error || null };
+  } catch (error) {
+    return { data: null, error: error.message };
+  }
+}
+
+export async function updateProject(id, updates) {
+  try {
+    const res = await fetch(`/api/projects/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    });
+    const json = await res.json();
+    return { data: json.data || null, error: json.error || null };
+  } catch (error) {
+    return { data: null, error: error.message };
+  }
+}
+
+export async function deleteProject(id) {
+  try {
+    const res = await fetch(`/api/projects/${id}`, { method: 'DELETE' });
+    const json = await res.json();
+    return { error: json.error || null };
+  } catch (error) {
+    return { error: error.message };
+  }
+}
+
+// ── Members ──
+
+export async function getMembers() {
+  try {
+    const res = await fetch('/api/members');
+    const json = await res.json();
+    return { data: json.data || [], error: json.error || null, isDemo: json.isDemo || false };
+  } catch (error) {
+    return { data: [], error: error.message, isDemo: false };
+  }
+}
+
+export async function addMemberAPI(name, avatar, role) {
+  try {
+    const res = await fetch('/api/members', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, avatar, role }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { data: null, error: json.error };
+    return { data: json.data, error: null };
+  } catch (error) {
+    return { data: null, error: error.message };
+  }
+}
+
+export async function removeMemberAPI(id) {
+  try {
+    const res = await fetch(`/api/members?id=${id}`, { method: 'DELETE' });
+    const json = await res.json();
+    return { error: json.error || null };
+  } catch (error) {
+    return { error: error.message };
+  }
+}
+
+// ── Handoff Notes ──
+
+export async function getHandoffNotes(projectId) {
+  try {
+    const res = await fetch(`/api/handoff-notes?project_id=${projectId}`);
+    const json = await res.json();
+    return { data: json.data || [], error: json.error || null };
+  } catch (error) {
+    return { data: [], error: error.message };
+  }
+}
+
+export async function createHandoffNote(note) {
+  try {
+    const res = await fetch('/api/handoff-notes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(note),
+    });
+    const json = await res.json();
+    if (!res.ok) return { data: null, error: json.error };
+    return { data: json.data, error: null };
+  } catch (error) {
+    return { data: null, error: error.message };
+  }
+}
+
+// ── Activity Logs ──
+
+export async function getActivityLogs(projectId) {
+  try {
+    const res = await fetch(`/api/activity-logs?project_id=${projectId}`);
+    const json = await res.json();
+    return { data: json.data || [], error: json.error || null };
+  } catch (error) {
+    return { data: [], error: error.message };
+  }
+}
+
+export async function createActivityLog(log) {
+  try {
+    await fetch('/api/activity-logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(log),
+    });
+  } catch {
+    // Best effort — don't fail on log errors
+  }
+}
+
+// ── GitHub ──
+
+export async function getGitHubRepos() {
+  try {
+    const res = await fetch('/api/github/repos');
+    const json = await res.json();
+    return { data: json.data || [], error: json.error || null };
+  } catch (error) {
+    return { data: [], error: error.message };
+  }
+}
+
+export async function cloneRepo(repo, projectId) {
+  try {
+    const res = await fetch('/api/github/clone', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ repo, project_id: projectId }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { data: null, error: json.error };
+    return { data: json.data, error: null, alreadyCloned: json.alreadyCloned };
+  } catch (error) {
+    return { data: null, error: error.message };
+  }
+}
+
+export async function pullRepo(repo) {
+  try {
+    const res = await fetch('/api/github/pull', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ repo }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { data: null, error: json.error };
+    return { data: json.data, error: null };
+  } catch (error) {
+    return { data: null, error: error.message };
+  }
+}
+
+export async function pushRepo(repo, message, authorName) {
+  try {
+    const res = await fetch('/api/github/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ repo, message, author_name: authorName }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { data: null, error: json.error };
+    return { data: json.data, error: null };
+  } catch (error) {
+    return { data: null, error: error.message };
+  }
+}
+
+export async function getRepoStatus(repo) {
+  try {
+    const res = await fetch(`/api/github/status?repo=${encodeURIComponent(repo)}`);
+    const json = await res.json();
+    if (!res.ok) return { data: null, error: json.error };
+    return { data: json.data, error: null };
+  } catch (error) {
+    return { data: null, error: error.message };
+  }
+}

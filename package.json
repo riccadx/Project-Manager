@@ -6,12 +6,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:init": "node --env-file=.env.local scripts/init-db.js"
   },
   "dependencies": {
+    "@libsql/client": "^0.17.0",
     "next": "16.1.6",
     "react": "19.2.3",
-    "react-dom": "19.2.3"
+    "react-dom": "19.2.3",
+    "simple-git": "^3.33.0"
   },
   "devDependencies": {
     "babel-plugin-react-compiler": "1.0.0",
