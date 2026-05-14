@@ -3,22 +3,31 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import AppLayout from '@/components/AppLayout';
-import { getProjects } from '@/lib/data';
+import { getProjects, getTasks } from '@/lib/data';
 import { getStatusInfo, getDifficultyInfo } from '@/lib/constants';
+import { useUser } from '@/lib/userContext';
 
 export default function Dashboard() {
+  const { user } = useUser();
   const [projects, setProjects] = useState([]);
+  const [userTasks, setUserTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isDemo, setIsDemo] = useState(false);
   const [filterStatus, setFilterStatus] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  useEffect(() => { loadProjects(); }, []);
+  useEffect(() => { loadInitialData(); }, [user]);
 
-  async function loadProjects() {
+  async function loadInitialData() {
     setLoading(true);
-    const { data, error, isDemo: demo } = await getProjects();
-    if (!error && data) { setProjects(data); setIsDemo(demo); }
+    const [{ data: pData, error: pError, isDemo: demo }, { data: tData }] = await Promise.all([
+      getProjects(),
+      getTasks()
+    ]);
+    if (!pError && pData) { setProjects(pData); setIsDemo(demo); }
+    if (tData && user) {
+      setUserTasks(tData.filter(t => t.assigned_to === user.name && t.status !== 'done'));
+    }
     setLoading(false);
   }
 
@@ -73,6 +82,42 @@ export default function Dashboard() {
             <Link href="/projects/new" className="btn btn-primary">＋ 新規プロジェクト</Link>
           </div>
         </div>
+
+        {/* My Tasks */}
+        {user && (
+          <div className="card" style={{ marginBottom: 'var(--sp-5)' }}>
+            <h2 style={{ fontSize: '18px', marginBottom: 'var(--sp-4)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span>🎯 {user.name} さんの今日のタスク</span>
+              <span style={{ fontSize: '12px', background: 'var(--brand-primary)', color: 'white', padding: '2px 8px', borderRadius: '12px' }}>
+                残り {userTasks.length} 件
+              </span>
+            </h2>
+            {userTasks.length === 0 ? (
+              <p style={{ color: 'var(--text-3)', fontSize: '13px' }}>残っているタスクはありません！素晴らしいです🎉</p>
+            ) : (
+              <div style={{ display: 'grid', gap: 'var(--sp-3)', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
+                {userTasks.slice(0, 4).map(task => {
+                  const proj = projects.find(p => p.id === task.project_id);
+                  return (
+                    <Link key={task.id} href={`/projects/${task.project_id}`} style={{ textDecoration: 'none' }}>
+                      <div style={{ padding: 'var(--sp-3)', background: 'var(--bg-subtle)', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)' }}>
+                        <div style={{ fontSize: '14px', fontWeight: '500', color: 'var(--text-1)' }}>{task.title}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-3)', marginTop: '4px' }}>
+                          📂 {proj ? proj.name : 'プロジェクト未設定'}
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+            {userTasks.length > 4 && (
+              <div style={{ marginTop: 'var(--sp-3)', fontSize: '12px', color: 'var(--text-3)' }}>
+                ...他 {userTasks.length - 4} 件のタスクがあります
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Stats */}
         <div className="stats-grid">
@@ -212,7 +257,6 @@ export default function Dashboard() {
             }}>
               {sortedProjects.map(project => {
                 const statusInfo = getStatusInfo(project.status);
-                const diffInfo = getDifficultyInfo(project.difficulty || 2);
                 return (
                   <Link key={project.id} href={`/projects/${project.id}`} style={{
                     flex: 1, display: 'flex', flexDirection: 'column',
@@ -228,19 +272,13 @@ export default function Dashboard() {
                     }}>
                       {project.name}
                     </span>
-                    <span style={{
-                      fontSize: '9px', fontWeight: 600,
-                      color: diffInfo.color,
-                      padding: '1px 6px', borderRadius: '3px',
-                      background: `${diffInfo.color}12`,
-                    }}>
-                      {diffInfo.icon} {diffInfo.label}
-                    </span>
                     <span className={`status-badge ${statusInfo.className}`} style={{ fontSize: '9px', padding: '1px 6px' }}>
                       {statusInfo.label}
                     </span>
                     <span style={{ fontSize: '9px', color: 'var(--text-3)', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                      👤 {project.assigned_to || project.created_by || '—'}
+                      {project.assigned_to ? (
+                        project.assigned_to.includes(',') ? `👥 ${project.assigned_to}` : `👤 ${project.assigned_to}`
+                      ) : `👤 ${project.created_by || '—'}`}
                     </span>
                     {project.github_repo && (
                       <span style={{

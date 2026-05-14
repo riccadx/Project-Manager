@@ -9,13 +9,25 @@ export async function GET() {
   }
 
   try {
-    const result = await turso.execute(
-      'SELECT * FROM projects ORDER BY updated_at DESC'
-    );
+    const result = await turso.execute(`
+      SELECT 
+        p.*,
+        (
+          SELECT 
+            CASE 
+              WHEN COUNT(*) = 0 THEN 0
+              ELSE ROUND(SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) * 100.0 / COUNT(*))
+            END
+          FROM tasks 
+          WHERE project_id = p.id
+        ) as computed_progress
+      FROM projects p
+      ORDER BY p.updated_at DESC
+    `);
     const projects = result.rows.map(row => ({
       ...row,
       ai_tools: JSON.parse(row.ai_tools || '[]'),
-      progress_percent: Number(row.progress_percent),
+      progress_percent: row.computed_progress !== null ? Number(row.computed_progress) : 0,
       difficulty: Number(row.difficulty),
     }));
     return NextResponse.json({ data: projects, isDemo: false });

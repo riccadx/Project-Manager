@@ -4,8 +4,8 @@ import { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AppLayout from '@/components/AppLayout';
-import { getProject, updateProject, deleteProject, getHandoffNotes, createHandoffNote, getActivityLogs, createActivityLog, getMembers, cloneRepo, pullRepo, pushRepo, getRepoStatus } from '@/lib/data';
-import { getStatusInfo, getDifficultyInfo, formatDate, formatDateTime, PROJECT_STATUSES, AI_TOOLS, DIFFICULTY_LEVELS } from '@/lib/constants';
+import { getProject, updateProject, deleteProject, getHandoffNotes, createHandoffNote, getActivityLogs, createActivityLog, getMembers, getTasks, createTask, updateTask, deleteTask, reorderTask } from '@/lib/data';
+import { getStatusInfo, getDifficultyInfo, formatDate, formatDateTime, PROJECT_STATUSES, AI_TOOLS, DIFFICULTY_LEVELS, TASK_STATUSES, TASK_PRIORITIES, TASK_CATEGORIES, getTaskStatusInfo, getTaskPriorityInfo, getTaskCategoryInfo } from '@/lib/constants';
 import { useUser } from '@/lib/userContext';
 
 export default function ProjectDetail({ params }) {
@@ -17,7 +17,7 @@ export default function ProjectDetail({ params }) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState('tasks');
   const [toast, setToast] = useState(null);
   const [editForm, setEditForm] = useState({});
 
@@ -33,10 +33,25 @@ export default function ProjectDetail({ params }) {
   // Members list for assignee
   const [membersList, setMembersList] = useState([]);
 
-  // GitHub
-  const [repoStatus, setRepoStatus] = useState(null);
-  const [gitLoading, setGitLoading] = useState(false);
-  const [pushMessage, setPushMessage] = useState('');
+  // Tasks
+  const [projectTasks, setProjectTasks] = useState([]);
+  const [tasksLoading, setTasksLoading] = useState(false);
+  const [showTaskModal, setShowTaskModal] = useState(false);
+  const [generatingTasks, setGeneratingTasks] = useState(false);
+  const [cloning, setCloning] = useState(false);
+  const [editingTaskItem, setEditingTaskItem] = useState(null);
+  const [savingTask, setSavingTask] = useState(false);
+  const dragItemRef = { current: null };
+  const emptyTaskForm = {
+    title: '', description: '', status: 'todo', priority: 'medium',
+    category: 'general', assigned_to: '', due_date: '', tags: [],
+  };
+  const [taskForm, setTaskForm] = useState(emptyTaskForm);
+
+  // Auto-calc progress from tasks
+  const taskProgress = projectTasks.length > 0
+    ? Math.round((projectTasks.filter(t => t.status === 'done').length / projectTasks.length) * 100)
+    : (project?.progress_percent || 0);
 
   useEffect(() => { loadProject(); loadMembers(); }, [id]);
 
@@ -62,58 +77,60 @@ export default function ProjectDetail({ params }) {
     setActivityLogs(data || []);
   }
 
-  async function loadRepoStatus() {
+  async function loadProjectTasks() {
+    setTasksLoading(true);
+    const { data } = await getTasks({ project_id: id });
+    setProjectTasks(data || []);
+    setTasksLoading(false);
+  }
+
+  async function handleGenerateTasks() {
+    if (!project?.description) {
+      showToast('AI自動生成には、プロジェクトの「概要」を入力してください', 'error');
+      return;
+    }
+    setGeneratingTasks(true);
+    try {
+      showToast('AIがタスクを生成中です...');
+      const res = await fetch(`/api/projects/${id}/tasks/generate`, { method: 'POST' });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || '通信エラー');
+      showToast('タスクを自動生成しました！');
+      loadProjectTasks();
+    } catch (e) {
+      showToast(e.message, 'error');
+    } finally {
+      setGeneratingTasks(false);
+    }
+  }
+
+  async function handleClone() {
     if (!project?.github_repo) return;
-    const { data } = await getRepoStatus(project.github_repo);
-    setRepoStatus(data);
+    setCloning(true);
+    showToast('デスクトップへクローンを開始しました...');
+    try {
+      const res = await fetch('/api/github/clone', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repo: project.github_repo })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'クローンに失敗しました');
+      showToast(json.data?.message || 'クローンが完了しました');
+    } catch (e) {
+      showToast(e.message, 'error');
+    } finally {
+      setCloning(false);
+    }
   }
 
   // Load data when tab changes
   useEffect(() => {
     if (activeTab === 'handoff') loadHandoffNotes();
     if (activeTab === 'activity') loadActivityLogs();
-    if (activeTab === 'github') loadRepoStatus();
+    if (activeTab === 'tasks') loadProjectTasks();
   }, [activeTab, id]);
 
-  async function handleClone() {
-    setGitLoading(true);
-    const { data, error } = await cloneRepo(project.github_repo, id);
-    setGitLoading(false);
-    if (error) { showToast(error, 'error'); return; }
-    await createActivityLog({
-      project_id: id, actor_name: user?.name || '', actor_avatar: user?.avatar || '👨‍💻',
-      action: 'clone', details: `${project.github_repo} をクローンしました`,
-    });
-    showToast(data.message);
-    loadRepoStatus();
-  }
-
-  async function handlePull() {
-    setGitLoading(true);
-    const { data, error } = await pullRepo(project.github_repo);
-    setGitLoading(false);
-    if (error) { showToast(error, 'error'); return; }
-    await createActivityLog({
-      project_id: id, actor_name: user?.name || '', actor_avatar: user?.avatar || '👨‍💻',
-      action: 'pull', details: data.message,
-    });
-    showToast(data.message);
-    loadRepoStatus();
-  }
-
-  async function handlePush() {
-    setGitLoading(true);
-    const { data, error } = await pushRepo(project.github_repo, pushMessage || undefined, user?.name);
-    setGitLoading(false);
-    if (error) { showToast(error, 'error'); return; }
-    await createActivityLog({
-      project_id: id, actor_name: user?.name || '', actor_avatar: user?.avatar || '👨‍💻',
-      action: 'push', details: data.message,
-    });
-    setPushMessage('');
-    showToast(data.message);
-    loadRepoStatus();
-  }
 
   function showToast(message, type = 'success') {
     setToast({ message, type });
@@ -130,6 +147,27 @@ export default function ProjectDetail({ params }) {
         ? prev.ai_tools.filter(t => t !== tool)
         : [...(prev.ai_tools || []), tool];
       return { ...prev, ai_tools: tools };
+    });
+  }
+
+  function handleEditLeaderChange(name) {
+    setEditForm(prev => {
+      const list = prev.assigned_to ? prev.assigned_to.split(', ').filter(Boolean) : [];
+      let members = list.length > 0 ? list.slice(1) : [];
+      if (name) members = members.filter(m => m !== name);
+      return { ...prev, assigned_to: name ? [name, ...members].join(', ') : members.join(', ') };
+    });
+  }
+
+  function toggleEditMember(name) {
+    setEditForm(prev => {
+      const list = prev.assigned_to ? prev.assigned_to.split(', ').filter(Boolean) : [];
+      const leader = list.length > 0 ? list[0] : '';
+      let members = list.length > 0 ? list.slice(1) : [];
+      if (members.includes(name)) members = members.filter(m => m !== name);
+      else members.push(name);
+      const newList = leader ? [leader, ...members] : [...members];
+      return { ...prev, assigned_to: newList.join(', ') };
     });
   }
 
@@ -151,6 +189,29 @@ export default function ProjectDetail({ params }) {
       showToast('プロジェクトを更新しました');
     } else {
       showToast('更新に失敗しました', 'error');
+    }
+  }
+
+  async function handleStatusChange(e) {
+    const newStatus = e.target.value;
+    const oldStatus = project.status;
+    
+    setProject(prev => ({ ...prev, status: newStatus }));
+    
+    const { error } = await updateProject(id, { status: newStatus });
+    if (error) {
+      setProject(prev => ({ ...prev, status: oldStatus }));
+      showToast('更新に失敗しました', 'error');
+    } else {
+      showToast('ステータスを変更しました');
+      await createActivity({
+        project_id: id,
+        actor_name: user?.name || '',
+        actor_avatar: user?.avatar || '👨‍💻',
+        action: 'status_changed',
+        details: `${getStatusInfo(oldStatus).label} から ${getStatusInfo(newStatus).label} に変更しました`,
+      });
+      loadActivities();
     }
   }
 
@@ -206,14 +267,12 @@ export default function ProjectDetail({ params }) {
   }
 
   const statusInfo = getStatusInfo(project.status);
-  const diffInfo = getDifficultyInfo(project.difficulty || 2);
 
   const tabs = [
     { key: 'overview', label: '概要', icon: '📋' },
-    { key: 'handoff', label: '引き継ぎ', icon: '📝' },
+    { key: 'tasks', label: 'タスク', icon: '✅' },
     { key: 'activity', label: '活動ログ', icon: '📜' },
-    ...(project.github_repo ? [{ key: 'github', label: 'GitHub', icon: '🔗' }] : []),
-    { key: 'settings', label: '設定', icon: '⚙️' },
+    { key: 'github', label: 'Git / GitHub', icon: '🔗' },
   ];
 
   const ACTION_LABELS = {
@@ -244,10 +303,12 @@ export default function ProjectDetail({ params }) {
               <h1 className="detail-title" style={{ wordBreak: 'break-word' }}>{project.name}</h1>
             )}
             <div className="detail-meta">
-              <span className={`status-badge ${statusInfo.className}`}>{statusInfo.label}</span>
-              <span className="detail-meta-item">👤 担当: {project.assigned_to || project.created_by || '未設定'}</span>
-              <span className="detail-meta-item" style={{ color: diffInfo.color, fontWeight: 600 }}>
-                {diffInfo.flames} {diffInfo.label}
+
+              <span className="detail-meta-item" style={{display:'flex', gap:'8px', alignItems:'center'}}>
+                <span>👑 リーダー: {(project.assigned_to || '').split(', ').filter(Boolean)[0] || project.created_by || '未設定'}</span>
+                {(project.assigned_to || '').split(', ').filter(Boolean).length > 1 && (
+                  <span style={{ color: 'var(--text-3)' }}>|  👥 メンバー: {(project.assigned_to || '').split(', ').filter(Boolean).slice(1).join(', ')}</span>
+                )}
               </span>
               {project.github_repo && (
                 <span className="detail-meta-item">🔗 {project.github_repo}</span>
@@ -276,67 +337,76 @@ export default function ProjectDetail({ params }) {
 
         {/* Progress */}
         <div className="card" style={{ marginBottom: 'var(--sp-5)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--sp-3)' }}>
-            <h3>進捗状況</h3>
-            {editing ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
-                <select
-                  value={editForm.status}
-                  onChange={(e) => handleEditChange('status', e.target.value)}
-                  style={{ maxWidth: '140px' }}
-                >
-                  {PROJECT_STATUSES.map(s => (
-                    <option key={s.value} value={s.value}>{s.label}</option>
-                  ))}
-                </select>
-                <span className="mono" style={{ fontSize: '13px', color: 'var(--text-2)' }}>
-                  {editForm.progress_percent}%
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--sp-3)', flexWrap: 'wrap', gap: 'var(--sp-2)' }}>
+            <h3 style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', margin: 0, whiteSpace: 'nowrap' }}>
+              進捗状況
+              <select 
+                className={`status-badge ${statusInfo.className}`}
+                value={project.status}
+                onChange={handleStatusChange}
+                style={{ appearance: 'none', WebkitAppearance: 'none', border: 'none', outline: 'none', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'center', fontSize: '13px', paddingTop: '2px', paddingBottom: '2px' }}
+                title="クリックしてステータスを変更"
+              >
+                {PROJECT_STATUSES.map(s => (
+                  <option key={s.value} value={s.value} style={{color: 'initial'}}>{s.label}</option>
+                ))}
+              </select>
+            </h3>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
+              <span className="progress-text">{taskProgress}%</span>
+              {projectTasks.length > 0 && (
+                <span style={{ fontSize: '12px', color: 'var(--text-3)' }}>
+                  {projectTasks.filter(t => t.status === 'done').length}/{projectTasks.length} タスク完了
                 </span>
-                <input
-                  type="range" min="0" max="100" step="5"
-                  value={editForm.progress_percent}
-                  onChange={(e) => handleEditChange('progress_percent', parseInt(e.target.value))}
-                  style={{ width: '140px', background: 'var(--bg-raised)', border: 'none', padding: 0, height: '4px' }}
-                />
-              </div>
-            ) : (
-              <span className="progress-text">{project.progress_percent || 0}%</span>
-            )}
+              )}
+            </div>
           </div>
           <div className="progress-bar-container">
-            <div className="progress-bar-fill"
-              style={{ width: `${editing ? editForm.progress_percent : (project.progress_percent || 0)}%` }}
-            />
+            <div className="progress-bar-fill" style={{ width: `${taskProgress}%` }} />
           </div>
           {editing && (
             <>
+
               <div style={{ marginTop: 'var(--sp-4)' }}>
-                <label className="form-label">開発難易度</label>
-                <div className="difficulty-selector">
-                  {DIFFICULTY_LEVELS.map(d => (
-                    <button key={d.value} type="button"
-                      onClick={() => handleEditChange('difficulty', d.value)}
-                      className="difficulty-btn"
-                      style={editForm.difficulty === d.value ? {
-                        borderColor: d.color, color: d.color, background: `${d.color}12`,
-                      } : {}}
-                    >
-                      <div>{d.flames}</div>
-                      <div>{d.label}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div style={{ marginTop: 'var(--sp-4)' }}>
-                <label className="form-label">担当者</label>
+                <label className="form-label">プロジェクトリーダー</label>
                 <select
-                  value={editForm.assigned_to || ''}
-                  onChange={(e) => handleEditChange('assigned_to', e.target.value)}
+                  value={(editForm.assigned_to || '').split(', ').filter(Boolean)[0] || ''}
+                  onChange={(e) => handleEditLeaderChange(e.target.value)}
                 >
-                  <option value="">-- 未設定 --</option>
+                  <option value="">-- リーダーを選択 --</option>
                   {membersList.map(m => (
                     <option key={m.id} value={m.name}>{m.avatar} {m.name}</option>
                   ))}
+                </select>
+              </div>
+              <div style={{ marginTop: 'var(--sp-4)' }}>
+                <label className="form-label">チームメンバー（任意）</label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)', marginBottom: 'var(--sp-3)' }}>
+                  {(editForm.assigned_to || '').split(', ').filter(Boolean).slice(1).map(name => {
+                    const m = membersList.find(member => member.name === name);
+                    return (
+                      <span key={name} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'var(--bg-raised)', color: 'var(--text-1)', padding: '4px 8px', borderRadius: 'var(--r-sm)', fontSize: '13px', border: '1px solid var(--border)' }}>
+                        {m ? m.avatar : '👤'} {name}
+                        <button type="button" onClick={() => toggleEditMember(name)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '16px', height: '16px', borderRadius: '50%', padding: 0 }}>
+                          ✕
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) toggleEditMember(e.target.value);
+                  }}
+                >
+                  <option value="">-- 追加するメンバーを選択 --</option>
+                  {membersList
+                    .filter(m => !(editForm.assigned_to || '').split(', ').includes(m.name))
+                    .map(m => (
+                      <option key={m.id} value={m.name}>{m.avatar} {m.name}</option>
+                    ))
+                  }
                 </select>
               </div>
               <div style={{ marginTop: 'var(--sp-4)' }}>
@@ -353,29 +423,7 @@ export default function ProjectDetail({ params }) {
           )}
         </div>
 
-        {/* AI Tools */}
-        <div className="card" style={{ marginBottom: 'var(--sp-5)' }}>
-          <h3 style={{ marginBottom: 'var(--sp-3)' }}>使用AIツール</h3>
-          {editing ? (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)' }}>
-              {AI_TOOLS.map(tool => (
-                <button key={tool} type="button"
-                  onClick={() => toggleEditAiTool(tool)}
-                  className={(editForm.ai_tools || []).includes(tool) ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
-                >
-                  {tool}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="ai-tags">
-              {(project.ai_tools || []).length > 0
-                ? project.ai_tools.map(tool => <span key={tool} className="ai-tag">{tool}</span>)
-                : <span style={{ fontSize: '13px', color: 'var(--text-3)' }}>未設定</span>
-              }
-            </div>
-          )}
-        </div>
+
 
         {/* Tabs */}
         <div className="detail-tabs">
@@ -414,111 +462,6 @@ export default function ProjectDetail({ params }) {
             </div>
           )}
 
-          {/* ── 引き継ぎタブ ── */}
-          {activeTab === 'handoff' && (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-5)' }}>
-                <h3 className="detail-section-title" style={{ marginBottom: 0 }}>📝 引き継ぎノート</h3>
-                <button
-                  className="btn btn-primary btn-sm"
-                  onClick={() => setShowHandoffForm(!showHandoffForm)}
-                >
-                  {showHandoffForm ? 'キャンセル' : '＋ ノートを追加'}
-                </button>
-              </div>
-
-              {/* Handoff form */}
-              {showHandoffForm && (
-                <form onSubmit={handleSubmitHandoff} className="handoff-form">
-                  <div className="form-group">
-                    <label className="form-label">✅ やったこと</label>
-                    <textarea
-                      value={handoffForm.done_items}
-                      onChange={(e) => setHandoffForm(prev => ({ ...prev, done_items: e.target.value }))}
-                      placeholder="完了した作業を記述..."
-                      rows={3}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">⚠️ 注意点・課題</label>
-                    <textarea
-                      value={handoffForm.issues}
-                      onChange={(e) => setHandoffForm(prev => ({ ...prev, issues: e.target.value }))}
-                      placeholder="注意すべき点や問題を記述..."
-                      rows={3}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">📌 次にやること</label>
-                    <textarea
-                      value={handoffForm.next_items}
-                      onChange={(e) => setHandoffForm(prev => ({ ...prev, next_items: e.target.value }))}
-                      placeholder="次の担当者がやるべきことを記述..."
-                      rows={3}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">💬 メモ（任意）</label>
-                    <textarea
-                      value={handoffForm.memo}
-                      onChange={(e) => setHandoffForm(prev => ({ ...prev, memo: e.target.value }))}
-                      placeholder="その他伝えたいこと..."
-                      rows={2}
-                    />
-                  </div>
-                  <button type="submit" className="btn btn-primary" disabled={savingHandoff}>
-                    {savingHandoff ? '送信中...' : '📝 引き継ぎノートを作成'}
-                  </button>
-                </form>
-              )}
-
-              {/* Handoff notes list */}
-              {handoffNotes.length === 0 && !showHandoffForm ? (
-                <div className="empty-state" style={{ padding: 'var(--sp-6) 0' }}>
-                  <div className="empty-state-icon">📝</div>
-                  <p className="empty-state-desc">まだ引き継ぎノートがありません</p>
-                </div>
-              ) : (
-                <div className="handoff-list">
-                  {handoffNotes.map(note => (
-                    <div key={note.id} className="handoff-card">
-                      <div className="handoff-card-header">
-                        <span className="handoff-author">
-                          {note.author_avatar} {note.author_name}
-                        </span>
-                        <span className="handoff-date">{formatDateTime(note.created_at)}</span>
-                      </div>
-                      {note.done_items && (
-                        <div className="handoff-section">
-                          <div className="handoff-section-label">✅ やったこと</div>
-                          <div className="handoff-section-content">{note.done_items}</div>
-                        </div>
-                      )}
-                      {note.issues && (
-                        <div className="handoff-section">
-                          <div className="handoff-section-label">⚠️ 注意点</div>
-                          <div className="handoff-section-content">{note.issues}</div>
-                        </div>
-                      )}
-                      {note.next_items && (
-                        <div className="handoff-section">
-                          <div className="handoff-section-label">📌 次にやること</div>
-                          <div className="handoff-section-content">{note.next_items}</div>
-                        </div>
-                      )}
-                      {note.memo && (
-                        <div className="handoff-section">
-                          <div className="handoff-section-label">💬 メモ</div>
-                          <div className="handoff-section-content">{note.memo}</div>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
           {/* ── 活動ログタブ ── */}
           {activeTab === 'activity' && (
             <div>
@@ -552,161 +495,261 @@ export default function ProjectDetail({ params }) {
             </div>
           )}
 
-          {/* ── GitHubタブ ── */}
-          {activeTab === 'github' && project.github_repo && (
+          {/* ── Git / GitHubタブ ── */}
+          {activeTab === 'github' && (
             <div>
-              <h3 className="detail-section-title">🔗 GitHub連携</h3>
-
-              {/* Repo info */}
-              <div className="github-repo-info">
-                <div className="github-repo-name">
-                  <span>📦</span>
-                  <a href={`https://github.com/${project.github_repo}`} target="_blank" rel="noopener noreferrer">
-                    {project.github_repo}
-                  </a>
-                </div>
-                {repoStatus?.cloned && (
-                  <div className="github-repo-meta">
-                    <span>📂 {repoStatus.path}</span>
-                    {repoStatus.branch && <span>🌿 {repoStatus.branch}</span>}
+              <h3 className="detail-section-title">🔗 Git / GitHub 連携</h3>
+              {project.github_repo ? (
+                <div className="github-repo-info">
+                  <div className="github-repo-name">
+                    <span>📦</span>
+                    <a href={`https://github.com/${project.github_repo}`} target="_blank" rel="noopener noreferrer">
+                      {project.github_repo}
+                    </a>
                   </div>
-                )}
-              </div>
-
-              {/* Action buttons */}
-              <div className="github-actions">
-                {!repoStatus?.cloned ? (
-                  <button className="btn btn-primary github-btn" onClick={handleClone} disabled={gitLoading}>
-                    {gitLoading ? '⏳ クローン中...' : '📥 クローン'}
-                  </button>
-                ) : (
-                  <>
-                    <button className="btn btn-secondary github-btn" onClick={handlePull} disabled={gitLoading}>
-                      {gitLoading ? '⏳ ...' : '📥 プル'}
+                  <div style={{ marginTop: 'var(--sp-4)', display: 'flex', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
+                    <a
+                      href={`https://github.com/${project.github_repo}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-primary"
+                    >
+                      ↗ GitHubで開く
+                    </a>
+                    <button
+                      className="btn btn-secondary"
+                      onClick={handleClone}
+                      disabled={cloning}
+                    >
+                      {cloning ? '📥 クローン中...' : '📥 デスクトップにクローン'}
                     </button>
-                    <div className="github-push-group">
-                      <input
-                        type="text"
-                        value={pushMessage}
-                        onChange={(e) => setPushMessage(e.target.value)}
-                        placeholder="コミットメッセージ（任意）"
-                        className="github-push-input"
-                      />
-                      <button className="btn btn-primary github-btn" onClick={handlePush} disabled={gitLoading}>
-                        {gitLoading ? '⏳ ...' : '📤 プッシュ'}
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Status */}
-              {repoStatus?.cloned && (
-                <div className="github-status">
-                  <h4>ローカルの状態</h4>
-                  <div className="github-status-grid">
-                    <div className="github-status-item">
-                      <div className="github-status-number">{repoStatus.modified}</div>
-                      <div className="github-status-label">変更</div>
-                    </div>
-                    <div className="github-status-item">
-                      <div className="github-status-number">{repoStatus.added}</div>
-                      <div className="github-status-label">追加</div>
-                    </div>
-                    <div className="github-status-item">
-                      <div className="github-status-number">{repoStatus.deleted}</div>
-                      <div className="github-status-label">削除</div>
-                    </div>
                   </div>
-
-                  {repoStatus.lastCommit && (
-                    <div className="github-last-commit">
-                      <span className="github-commit-hash">{repoStatus.lastCommit.hash}</span>
-                      <span className="github-commit-msg">{repoStatus.lastCommit.message}</span>
-                      <span className="github-commit-author">{repoStatus.lastCommit.author}</span>
-                    </div>
-                  )}
-
-                  {repoStatus.files.length > 0 && (
-                    <div className="github-files">
-                      <h4>変更ファイル</h4>
-                      {repoStatus.files.map((f, i) => (
-                        <div key={i} className="github-file-item">
-                          <span className={`github-file-status github-file-${f.status === 'M' ? 'modified' : f.status === '?' ? 'added' : 'deleted'}`}>
-                            {f.status === 'M' ? '✏️' : f.status === '?' ? '➕' : '🗑️'}
-                          </span>
-                          <span>{f.path}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                </div>
+              ) : (
+                <div className="empty-state" style={{ padding: 'var(--sp-5) 0', background: 'var(--bg-card)' }}>
+                  <p style={{ fontSize: '13px', color: 'var(--text-3)' }}>
+                    GitHubリポジトリが設定されていません。<br/>
+                    「編集」ボタンからリポジトリ名 (例: owner/repo) を登録すると、リンクが表示されます。
+                  </p>
                 </div>
               )}
+
+                <div style={{ marginTop: 'var(--sp-6)', padding: 'var(--sp-4)', background: 'var(--bg-raised)', borderRadius: 'var(--r-sm)' }}>
+                  <h4 style={{ fontSize: '15px', color: 'var(--text-1)', marginBottom: 'var(--sp-4)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span>🔰</span> 非エンジニア向け Git操作ガイド
+                  </h4>
+                  
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)' }}>
+                    <div style={{ background: 'var(--bg-card)', padding: 'var(--sp-3)', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)' }}>
+                      <h5 style={{ fontSize: '13px', color: 'var(--cta)', marginBottom: 'var(--sp-2)' }}>1. 最初にプロジェクトを手元に持ってくる（初回のみ）</h5>
+                      <code style={{ fontSize: '13px', background: 'var(--bg-raised)', padding: '6px 10px', borderRadius: '4px', display: 'block', color: 'var(--text-1)', marginBottom: 'var(--sp-2)', border: '1px solid var(--border)' }}>
+                        git clone {project.github_repo ? `https://github.com/${project.github_repo}.git` : 'https://github.com/ユーザー名/リポジトリ名.git'}
+                      </code>
+                      <p style={{ fontSize: '12px', color: 'var(--text-3)', margin: 0, lineHeight: 1.6 }}>
+                        これを実行すると、自分のパソコンにプロジェクトのフォルダが作られます。
+                      </p>
+                    </div>
+
+                    <div style={{ background: 'var(--bg-card)', padding: 'var(--sp-3)', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)' }}>
+                      <h5 style={{ fontSize: '13px', color: 'var(--cta)', marginBottom: 'var(--sp-2)' }}>2. 作業を始める前に最新状態にする（毎回）</h5>
+                      <code style={{ fontSize: '13px', background: 'var(--bg-raised)', padding: '6px 10px', borderRadius: '4px', display: 'block', color: 'var(--text-1)', marginBottom: 'var(--sp-2)', border: '1px solid var(--border)' }}>
+                        git pull
+                      </code>
+                      <p style={{ fontSize: '12px', color: 'var(--text-3)', margin: 0, lineHeight: 1.6 }}>
+                        他の人が更新した内容を取り込みます。作業前には必ず行いましょう！
+                      </p>
+                    </div>
+
+                    <div style={{ background: 'var(--bg-card)', padding: 'var(--sp-3)', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)' }}>
+                      <h5 style={{ fontSize: '13px', color: 'var(--cta)', marginBottom: 'var(--sp-2)' }}>3. 自分の変更を保存・共有する</h5>
+                      <code style={{ fontSize: '13px', background: 'var(--bg-raised)', padding: '6px 10px', borderRadius: '4px', display: 'block', color: 'var(--text-1)', marginBottom: '4px', border: '1px solid var(--border)' }}>
+                        git add .
+                      </code>
+                      <code style={{ fontSize: '13px', background: 'var(--bg-raised)', padding: '6px 10px', borderRadius: '4px', display: 'block', color: 'var(--text-1)', marginBottom: '4px', border: '1px solid var(--border)' }}>
+                        git commit -m "どんな変更をしたかのメモ"
+                      </code>
+                      <code style={{ fontSize: '13px', background: 'var(--bg-raised)', padding: '6px 10px', borderRadius: '4px', display: 'block', color: 'var(--text-1)', marginBottom: 'var(--sp-2)', border: '1px solid var(--border)' }}>
+                        git push
+                      </code>
+                      <p style={{ fontSize: '12px', color: 'var(--text-3)', margin: 0, lineHeight: 1.6 }}>
+                        変更を確定（=commit）し、みんなが見れる場所へ送信（=push）します。<br/>
+                        <span style={{display: 'inline-block', marginTop: '6px'}}>
+                          💡 <strong>分からない時は...</strong><br/>
+                          AIエディタを使っているなら「このプロジェクトをクローンして」「変更をプッシュして」とチャットでお願いするだけでOKです！
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                </div>
             </div>
           )}
 
-          {/* ── 設定タブ ── */}
-          {activeTab === 'settings' && (
+          {/* ── タスクタブ ── */}
+          {activeTab === 'tasks' && (
             <div>
-              <h3 className="detail-section-title" style={{ marginBottom: 'var(--sp-5)' }}>アーキテクチャ概要</h3>
-              {editing ? (
-                <>
-                  <textarea
-                    value={editForm.architecture_overview || ''}
-                    onChange={(e) => handleEditChange('architecture_overview', e.target.value)}
-                    placeholder="技術構成やディレクトリ構造を記述..."
-                    rows={8}
-                  />
-                  <p className="form-help">Markdown記法が使えます</p>
-                </>
-              ) : (
-                <pre className="mono" style={{
-                  color: project.architecture_overview ? 'var(--text-1)' : 'var(--text-3)',
-                  lineHeight: 1.8, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '13px',
-                }}>
-                  {project.architecture_overview || 'アーキテクチャ情報が設定されていません'}
-                </pre>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-5)' }}>
+                <div>
+                  <h3 className="detail-section-title" style={{ marginBottom: 0 }}>✅ タスク管理</h3>
+                  <p style={{ fontSize: '12px', color: 'var(--text-3)', marginTop: 'var(--sp-1)' }}>
+                    {projectTasks.filter(t => t.status === 'done').length}/{projectTasks.length} 完了
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>
+                  <button 
+                    className="btn btn-secondary btn-sm" 
+                    onClick={handleGenerateTasks}
+                    disabled={generatingTasks}
+                    style={{ background: 'var(--bg-raised)' }}
+                  >
+                    {generatingTasks ? '🔄 生成中...' : '✨ AIで自動生成'}
+                  </button>
+                  <button className="btn btn-primary btn-sm" onClick={() => {
+                    setEditingTaskItem(null);
+                    setTaskForm({ ...emptyTaskForm, project_id: id, created_by: user?.name || '', sort_order: projectTasks.length });
+                    setShowTaskModal(true);
+                  }}>＋ タスクを追加</button>
+                </div>
+              </div>
+
+              {/* Progress bar */}
+              {projectTasks.length > 0 && (
+                <div style={{ marginBottom: 'var(--sp-5)' }}>
+                  <div className="progress-bar-container">
+                    <div className="progress-bar-fill" style={{
+                      width: `${Math.round((projectTasks.filter(t => t.status === 'done').length / projectTasks.length) * 100)}%`
+                    }} />
+                  </div>
+                </div>
               )}
 
-              <h3 className="detail-section-title" style={{ marginTop: 'var(--sp-6)', marginBottom: 'var(--sp-5)' }}>セットアップガイド</h3>
-              {editing ? (
-                <textarea
-                  value={editForm.setup_guide || ''}
-                  onChange={(e) => handleEditChange('setup_guide', e.target.value)}
-                  placeholder="開発環境の構築手順を記述..."
-                  rows={6}
-                />
+              {tasksLoading ? (
+                <div className="loading-container"><div className="loading-spinner" /></div>
+              ) : projectTasks.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: 'var(--sp-8)', color: 'var(--text-3)' }}>
+                  <div style={{ fontSize: '32px', opacity: 0.3, marginBottom: 'var(--sp-3)' }}>📝</div>
+                  <p>まだタスクがありません</p>
+                  <p style={{ fontSize: '12px', marginTop: 'var(--sp-2)' }}>「＋ タスクを追加」から始めましょう</p>
+                </div>
               ) : (
-                <pre className="mono" style={{
-                  color: project.setup_guide ? 'var(--text-1)' : 'var(--text-3)',
-                  lineHeight: 1.8, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '13px',
-                }}>
-                  {project.setup_guide || 'セットアップ情報が設定されていません'}
-                </pre>
-              )}
+                <div className="task-ordered-list">
+                  {projectTasks
+                    .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
+                    .map((task, index) => {
+                      const isDone = task.status === 'done';
+                      return (
+                        <div
+                          key={task.id}
+                          className={`task-ordered-item ${isDone ? 'task-done' : ''}`}
+                          draggable
+                          onDragStart={(e) => { dragItemRef.current = { task, index }; e.currentTarget.classList.add('dragging'); }}
+                          onDragEnd={(e) => { e.currentTarget.classList.remove('dragging'); dragItemRef.current = null; }}
+                          onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('task-drop-target'); }}
+                          onDragLeave={(e) => { e.currentTarget.classList.remove('task-drop-target'); }}
+                          onDrop={async (e) => {
+                            e.preventDefault();
+                            e.currentTarget.classList.remove('task-drop-target');
+                            if (!dragItemRef.current) return;
+                            const fromIdx = dragItemRef.current.index;
+                            const toIdx = index;
+                            if (fromIdx === toIdx) return;
+                            const reordered = [...projectTasks].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+                            const [moved] = reordered.splice(fromIdx, 1);
+                            reordered.splice(toIdx, 0, moved);
+                            const updated = reordered.map((t, i) => ({ ...t, sort_order: i }));
+                            setProjectTasks(updated);
+                            await reorderTask(moved.id, moved.status, toIdx);
+                            dragItemRef.current = null;
+                          }}
+                        >
+                          {/* Step number */}
+                          <div className="task-step-num" style={{ color: isDone ? 'var(--st-done)' : 'var(--text-3)' }}>
+                            {index + 1}
+                          </div>
 
-              <h3 className="detail-section-title" style={{ marginTop: 'var(--sp-6)', marginBottom: 'var(--sp-5)' }}>次のアクション</h3>
-              {editing ? (
-                <>
-                  <textarea
-                    value={editForm.next_actions || ''}
-                    onChange={(e) => handleEditChange('next_actions', e.target.value)}
-                    placeholder="- [ ] タスク1&#10;- [ ] タスク2"
-                    rows={6}
-                  />
-                  <p className="form-help">チェックリスト形式で記述できます</p>
-                </>
-              ) : (
-                <pre className="mono" style={{
-                  color: project.next_actions ? 'var(--text-1)' : 'var(--text-3)',
-                  lineHeight: 1.8, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '13px',
-                }}>
-                  {project.next_actions || '次のアクションが設定されていません'}
-                </pre>
+                          {/* Checkbox */}
+                          <button
+                            className={`task-checkbox ${isDone ? 'checked' : ''}`}
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              const newStatus = isDone ? 'todo' : 'done';
+                              setProjectTasks(prev => prev.map(t => t.id === task.id ? { ...t, status: newStatus } : t));
+                              await updateTask(task.id, { status: newStatus });
+                            }}
+                          >
+                            {isDone && '✓'}
+                          </button>
+
+                          {/* Content */}
+                          <div className="task-ordered-content" onClick={() => {
+                            setEditingTaskItem(task);
+                            setTaskForm({ ...task });
+                            setShowTaskModal(true);
+                          }}>
+                            <div className="task-ordered-title" style={{ textDecoration: isDone ? 'line-through' : 'none', opacity: isDone ? 0.5 : 1 }}>
+                              {task.title}
+                            </div>
+                          </div>
+
+                          {/* Drag handle */}
+                          <div className="task-drag-handle" title="ドラッグで並べ替え">⠿</div>
+                        </div>
+                      );
+                    })}
+                </div>
               )}
             </div>
           )}
         </div>
+
+        {/* Task Modal */}
+        {showTaskModal && (
+          <div className="task-modal-overlay" onClick={() => setShowTaskModal(false)}>
+            <div className="task-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="task-modal-header">
+                <h2>{editingTaskItem ? 'タスク編集' : '新規タスク'}</h2>
+                <button className="btn btn-ghost" onClick={() => setShowTaskModal(false)} style={{ fontSize: '18px' }}>✕</button>
+              </div>
+              <form onSubmit={async (e) => {
+                e.preventDefault();
+                if (!taskForm.title.trim()) return;
+                setSavingTask(true);
+                if (editingTaskItem) {
+                  await updateTask(editingTaskItem.id, taskForm);
+                } else {
+                  await createTask({ ...taskForm, project_id: id });
+                }
+                setSavingTask(false);
+                setShowTaskModal(false);
+                loadProjectTasks();
+                setToast({ message: editingTaskItem ? 'タスクを更新しました' : 'タスクを作成しました', type: 'success' });
+                setTimeout(() => setToast(null), 3000);
+              }}>
+                <div className="task-modal-body">
+                  <div className="form-group">
+                    <label className="form-label">タスクの内容 *</label>
+                    <input type="text" value={taskForm.title} onChange={(e) => setTaskForm(p => ({ ...p, title: e.target.value }))} placeholder="やるべきことを入力..." required />
+                  </div>
+                </div>
+                <div className="task-modal-footer">
+                  {editingTaskItem && (
+                    <button type="button" className="btn btn-danger" style={{ marginRight: 'auto' }} onClick={async () => {
+                      if (!confirm('このタスクを削除しますか？')) return;
+                      await deleteTask(editingTaskItem.id);
+                      setShowTaskModal(false);
+                      loadProjectTasks();
+                      setToast({ message: 'タスクを削除しました', type: 'success' });
+                      setTimeout(() => setToast(null), 3000);
+                    }}>削除</button>
+                  )}
+                  <button type="button" className="btn btn-secondary" onClick={() => setShowTaskModal(false)}>キャンセル</button>
+                  <button type="submit" className="btn btn-primary" disabled={savingTask || !taskForm.title.trim()}>
+                    {savingTask ? '保存中...' : (editingTaskItem ? '更新' : '作成')}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         {/* Delete Confirmation */}
         {showDeleteConfirm && (

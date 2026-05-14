@@ -13,7 +13,24 @@ export async function GET(request, { params }) {
   }
 
   try {
-    const result = await turso.execute({ sql: 'SELECT * FROM projects WHERE id = ?', args: [id] });
+    const result = await turso.execute({ 
+      sql: `
+        SELECT 
+          p.*,
+          (
+            SELECT 
+              CASE 
+                WHEN COUNT(*) = 0 THEN 0
+                ELSE ROUND(SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) * 100.0 / COUNT(*))
+              END
+            FROM tasks 
+            WHERE project_id = p.id
+          ) as computed_progress
+        FROM projects p
+        WHERE p.id = ?
+      `, 
+      args: [id] 
+    });
     if (result.rows.length === 0) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
@@ -22,7 +39,7 @@ export async function GET(request, { params }) {
       data: {
         ...row,
         ai_tools: JSON.parse(row.ai_tools || '[]'),
-        progress_percent: Number(row.progress_percent),
+        progress_percent: row.computed_progress !== null ? Number(row.computed_progress) : 0,
         difficulty: Number(row.difficulty),
       },
       isDemo: false,

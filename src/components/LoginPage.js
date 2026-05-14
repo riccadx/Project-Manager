@@ -11,7 +11,6 @@ export default function LoginPage() {
 
   // Setup state
   const [setupName, setSetupName] = useState('');
-  const [setupAvatar, setSetupAvatar] = useState('👨‍💻');
 
   // Login state
   const [selectedMemberId, setSelectedMemberId] = useState('');
@@ -21,7 +20,7 @@ export default function LoginPage() {
   async function handleSetup(e) {
     e.preventDefault();
     if (setupName.trim()) {
-      const admin = await setupAdmin(setupName.trim(), setupAvatar);
+      const admin = await setupAdmin(setupName.trim(), '👨‍💻');
       if (admin) {
         // Auto-login after setup
         setSelectedMemberId(admin.id);
@@ -62,22 +61,6 @@ export default function LoginPage() {
             <p className="login-form-desc">管理者アカウントを作成してDevSyncを始めましょう</p>
 
             <form onSubmit={handleSetup}>
-              <div style={{ marginBottom: 'var(--sp-5)' }}>
-                <label className="form-label">アバター</label>
-                <div className="login-avatars">
-                  {PRESET_AVATARS.map(emoji => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => setSetupAvatar(emoji)}
-                      className={`login-avatar-btn ${setupAvatar === emoji ? 'selected' : ''}`}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               <div className="form-group">
                 <label className="form-label">管理者名 *</label>
                 <input

@@ -12,6 +12,7 @@ export default function Sidebar() {
 
   const navItems = [
     { href: '/', icon: '📊', label: 'ダッシュボード' },
+    { href: '/chat', icon: '💬', label: 'チャット' },
     { href: '/projects/new', icon: '＋', label: '新規プロジェクト' },
   ];
 
@@ -21,7 +22,7 @@ export default function Sidebar() {
         <div className="sidebar-logo">
           <div className="sidebar-logo-icon">D</div>
           <div>
-            <div className="sidebar-logo-text">DevSync</div>
+            <div className="sidebar-logo-text">大森部屋</div>
             <div className="sidebar-logo-sub">Project Manager</div>
           </div>
         </div>
@@ -39,23 +40,6 @@ export default function Sidebar() {
           </Link>
         ))}
 
-        <div className="sidebar-section-title" style={{ marginTop: 'var(--sp-4)' }}>連携</div>
-        <a
-          href="https://github.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="sidebar-link"
-        >
-          <span className="sidebar-link-icon">🔗</span>
-          <span>GitHub</span>
-          <span style={{
-            marginLeft: 'auto', fontSize: '8px', padding: '2px 6px',
-            borderRadius: 'var(--r-full)', background: 'rgba(52, 211, 153, 0.1)',
-            color: 'var(--success)', fontWeight: 600,
-          }}>
-            接続中
-          </span>
-        </a>
 
         <div className="sidebar-section-title" style={{ marginTop: 'var(--sp-4)' }}>設定</div>
         {isAdmin && (
@@ -67,10 +51,6 @@ export default function Sidebar() {
             <span>メンバー管理</span>
           </Link>
         )}
-        <button onClick={toggleTheme} className="sidebar-link" style={{ width: '100%', textAlign: 'left' }}>
-          <span className="sidebar-link-icon">{theme === 'dark' ? '☀️' : '🌙'}</span>
-          <span>{theme === 'dark' ? 'ライトモード' : 'ダークモード'}</span>
-        </button>
       </nav>
 
       {user && (

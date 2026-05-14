@@ -49,6 +49,27 @@ export default function NewProject() {
     });
   }
 
+  function handleLeaderChange(name) {
+    setForm(prev => {
+      const list = prev.assigned_to ? prev.assigned_to.split(', ').filter(Boolean) : [];
+      let members = list.length > 0 ? list.slice(1) : [];
+      if (name) members = members.filter(m => m !== name);
+      return { ...prev, assigned_to: name ? [name, ...members].join(', ') : members.join(', ') };
+    });
+  }
+
+  function toggleMember(name) {
+    setForm(prev => {
+      const list = prev.assigned_to ? prev.assigned_to.split(', ').filter(Boolean) : [];
+      const leader = list.length > 0 ? list[0] : '';
+      let members = list.length > 0 ? list.slice(1) : [];
+      if (members.includes(name)) members = members.filter(m => m !== name);
+      else members.push(name);
+      const newList = leader ? [leader, ...members] : [...members];
+      return { ...prev, assigned_to: newList.join(', ') };
+    });
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     if (!form.name.trim()) return;
@@ -93,53 +114,47 @@ export default function NewProject() {
               />
             </div>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">ステータス</label>
-                <select value={form.status} onChange={(e) => handleChange('status', e.target.value)}>
-                  {PROJECT_STATUSES.map(s => (
-                    <option key={s.value} value={s.value}>{s.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="form-group">
-                <label className="form-label">進捗率 ({form.progress_percent}%)</label>
-                <input
-                  type="range" min="0" max="100" step="5"
-                  value={form.progress_percent}
-                  onChange={(e) => handleChange('progress_percent', parseInt(e.target.value))}
-                  style={{ background: 'var(--bg-raised)', border: 'none', padding: 0, height: '4px', marginTop: 'var(--sp-3)' }}
-                />
-              </div>
-            </div>
-
             <div className="form-group">
-              <label className="form-label">開発難易度</label>
-              <div className="difficulty-selector">
-                {DIFFICULTY_LEVELS.map(d => (
-                  <button key={d.value} type="button"
-                    onClick={() => handleChange('difficulty', d.value)}
-                    className="difficulty-btn"
-                    style={form.difficulty === d.value ? {
-                      borderColor: d.color,
-                      color: d.color,
-                      background: `${d.color}12`,
-                    } : {}}
-                  >
-                    <div>{d.flames}</div>
-                    <div>{d.label}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">担当者</label>
-              <select value={form.assigned_to} onChange={(e) => handleChange('assigned_to', e.target.value)}>
-                <option value="">-- 選択してください --</option>
+              <label className="form-label">プロジェクトリーダー</label>
+              <select
+                value={(form.assigned_to || '').split(', ').filter(Boolean)[0] || ''}
+                onChange={(e) => handleLeaderChange(e.target.value)}
+              >
+                <option value="">-- リーダーを選択 --</option>
                 {membersList.map(m => (
                   <option key={m.id} value={m.name}>{m.avatar} {m.name}</option>
                 ))}
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">チームメンバー（任意）</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)', marginBottom: 'var(--sp-3)' }}>
+                {(form.assigned_to || '').split(', ').filter(Boolean).slice(1).map(name => {
+                  const m = membersList.find(member => member.name === name);
+                  return (
+                    <span key={name} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'var(--bg-raised)', color: 'var(--text-1)', padding: '4px 8px', borderRadius: 'var(--r-sm)', fontSize: '13px', border: '1px solid var(--border)' }}>
+                      {m ? m.avatar : '👤'} {name}
+                      <button type="button" onClick={() => toggleMember(name)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '16px', height: '16px', borderRadius: '50%', padding: 0 }}>
+                        ✕
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+              <select
+                value=""
+                onChange={(e) => {
+                  if (e.target.value) toggleMember(e.target.value);
+                }}
+              >
+                <option value="">-- 追加するメンバーを選択 --</option>
+                {membersList
+                  .filter(m => !(form.assigned_to || '').split(', ').includes(m.name))
+                  .map(m => (
+                    <option key={m.id} value={m.name}>{m.avatar} {m.name}</option>
+                  ))
+                }
               </select>
             </div>
 
@@ -153,56 +168,9 @@ export default function NewProject() {
               />
               <p className="form-help">GitHubのリポジトリをowner/repo形式で入力</p>
             </div>
-
-            <div className="form-group">
-              <label className="form-label">使用AIツール</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)', marginTop: 'var(--sp-1)' }}>
-                {AI_TOOLS.map(tool => (
-                  <button key={tool} type="button"
-                    onClick={() => toggleAiTool(tool)}
-                    className={form.ai_tools.includes(tool) ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm'}
-                  >
-                    {tool}
-                  </button>
-                ))}
-              </div>
-            </div>
           </div>
 
-          <div className="card" style={{ marginBottom: 'var(--sp-5)' }}>
-            <h2 style={{ marginBottom: 'var(--sp-5)' }}>引き継ぎ情報（任意）</h2>
 
-            <div className="form-group">
-              <label className="form-label">アーキテクチャ概要</label>
-              <textarea
-                value={form.architecture_overview}
-                onChange={(e) => handleChange('architecture_overview', e.target.value)}
-                placeholder="技術構成やディレクトリ構造を記述..."
-                rows={4}
-              />
-              <p className="form-help">Markdown記法が使えます</p>
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">環境セットアップガイド</label>
-              <textarea
-                value={form.setup_guide}
-                onChange={(e) => handleChange('setup_guide', e.target.value)}
-                placeholder="開発環境の構築手順を記述..."
-                rows={4}
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">次のアクション</label>
-              <textarea
-                value={form.next_actions}
-                onChange={(e) => handleChange('next_actions', e.target.value)}
-                placeholder="具体的にやるべきタスクを記述..."
-                rows={3}
-              />
-            </div>
-          </div>
 
           <div className="form-actions">
             <Link href="/" className="btn btn-secondary">キャンセル</Link>

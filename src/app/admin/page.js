@@ -11,7 +11,6 @@ export default function AdminPage() {
   const router = useRouter();
 
   const [newName, setNewName] = useState('');
-  const [newAvatar, setNewAvatar] = useState('👨‍💻');
   const [newRole, setNewRole] = useState('member');
   const [toast, setToast] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
@@ -43,13 +42,12 @@ export default function AdminPage() {
       return;
     }
     const savedName = newName.trim();
-    const { error } = await addMember(savedName, newAvatar, newRole);
+    const { error } = await addMember(savedName, '👨‍💻', newRole);
     if (error) {
       showToast(error, 'error');
       return;
     }
     setNewName('');
-    setNewAvatar('👨‍💻');
     setNewRole('member');
     showToast(`${savedName} を追加しました`, 'success');
   }
@@ -93,22 +91,6 @@ export default function AdminPage() {
             ＋ メンバーを追加
           </h2>
           <form onSubmit={handleAddMember}>
-            <div style={{ marginBottom: 'var(--sp-4)' }}>
-              <label className="form-label">アバター</label>
-              <div className="login-avatars" style={{ justifyContent: 'flex-start' }}>
-                {PRESET_AVATARS.map(emoji => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => setNewAvatar(emoji)}
-                    className={`login-avatar-btn ${newAvatar === emoji ? 'selected' : ''}`}
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             <div className="form-row" style={{ marginBottom: 'var(--sp-4)' }}>
               <div className="form-group" style={{ marginBottom: 0 }}>
                 <label className="form-label">名前 *</label>

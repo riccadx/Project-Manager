@@ -95,6 +95,57 @@ async function main() {
   `);
   console.log('✅ activity_logs テーブルを作成しました');
 
+  // Create tasks table
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS tasks (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      status TEXT DEFAULT 'todo',
+      priority TEXT DEFAULT 'medium',
+      category TEXT DEFAULT 'general',
+      assigned_to TEXT DEFAULT '',
+      project_id TEXT DEFAULT '',
+      due_date TEXT DEFAULT '',
+      tags TEXT DEFAULT '[]',
+      sort_order INTEGER DEFAULT 0,
+      created_by TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now'))
+    )
+  `);
+  console.log('✅ tasks テーブルを作成しました');
+
+  // Create comments table
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS comments (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      author_name TEXT NOT NULL,
+      author_avatar TEXT DEFAULT '👤',
+      message TEXT NOT NULL,
+      attachments TEXT DEFAULT '[]',
+      read_by TEXT DEFAULT '[]',
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    )
+  `);
+  console.log('✅ comments テーブルを作成しました');
+
+  // Add new columns for comments if they don't exist
+  const newCommentCols = [
+    { name: 'attachments', type: "TEXT DEFAULT '[]'" },
+    { name: 'read_by', type: "TEXT DEFAULT '[]'" },
+  ];
+  for (const col of newCommentCols) {
+    try {
+      await client.execute(`ALTER TABLE comments ADD COLUMN ${col.name} ${col.type}`);
+      console.log(`  ＋ comments.${col.name} 列を追加`);
+    } catch {
+      // Column already exists — ignore
+    }
+  }
+
   console.log('\n🎉 データベースの初期化が完了しました！');
 }
 

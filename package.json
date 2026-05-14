@@ -14,7 +14,7 @@
     "next": "16.1.6",
     "react": "19.2.3",
     "react-dom": "19.2.3",
-    "simple-git": "^3.33.0"
+    "simple-git": "^3.36.0"
   },
   "devDependencies": {
     "babel-plugin-react-compiler": "1.0.0",

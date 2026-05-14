@@ -2,8 +2,8 @@ import './globals.css';
 import ClientProviders from '@/components/ClientProviders';
 
 export const metadata = {
-  title: 'DevSync — AI開発プロジェクト進捗管理',
-  description: 'AI駆動開発プロジェクトを一覧管理し、チームメンバーがスムーズに引き継げるシステム',
+  title: '大森部屋プロジェクト',
+  description: '大森部屋のプロジェクト・タスク管理システム',
 };
 
 export default function RootLayout({ children }) {

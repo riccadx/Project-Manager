@@ -123,3 +123,111 @@ export const DEMO_PROJECTS = [
     updated_at: '2026-02-28T17:00:00Z',
   },
 ];
+
+// ── Task Management ──
+
+// Task statuses
+export const TASK_STATUSES = [
+  { value: 'todo', label: '未着手', className: 'task-status-todo', color: '#f59e0b' },
+  { value: 'in_progress', label: '進行中', className: 'task-status-progress', color: '#818cf8' },
+  { value: 'review', label: 'レビュー', className: 'task-status-review', color: '#a78bfa' },
+  { value: 'done', label: '完了', className: 'task-status-done', color: '#34d399' },
+];
+
+// Task priorities
+export const TASK_PRIORITIES = [
+  { value: 'low', label: '低', icon: '🔽', color: '#6b7280' },
+  { value: 'medium', label: '中', icon: '➡️', color: '#f59e0b' },
+  { value: 'high', label: '高', icon: '🔼', color: '#ef4444' },
+  { value: 'urgent', label: '緊急', icon: '🔥', color: '#dc2626' },
+];
+
+// Task categories
+export const TASK_CATEGORIES = [
+  { value: 'general', label: '一般', icon: '📋' },
+  { value: 'business', label: 'ビジネス', icon: '💼' },
+  { value: 'marketing', label: 'マーケティング', icon: '📣' },
+  { value: 'operations', label: '運営', icon: '⚙️' },
+  { value: 'design', label: 'デザイン', icon: '🎨' },
+  { value: 'other', label: 'その他', icon: '📌' },
+];
+
+export function getTaskStatusInfo(status) {
+  return TASK_STATUSES.find(s => s.value === status) || TASK_STATUSES[0];
+}
+
+export function getTaskPriorityInfo(priority) {
+  return TASK_PRIORITIES.find(p => p.value === priority) || TASK_PRIORITIES[1];
+}
+
+export function getTaskCategoryInfo(category) {
+  return TASK_CATEGORIES.find(c => c.value === category) || TASK_CATEGORIES[0];
+}
+
+// Demo tasks
+export const DEMO_TASKS = [
+  {
+    id: 'task-demo-1',
+    title: '営業資料の更新',
+    description: '2026年Q2向けの営業プレゼン資料を更新する',
+    status: 'todo',
+    priority: 'high',
+    category: 'business',
+    assigned_to: '',
+    project_id: '',
+    due_date: '2026-04-20',
+    tags: ['営業', 'Q2'],
+    sort_order: 0,
+    created_by: '',
+    created_at: '2026-04-10T10:00:00Z',
+    updated_at: '2026-04-10T10:00:00Z',
+  },
+  {
+    id: 'task-demo-2',
+    title: 'SNS投稿スケジュール作成',
+    description: '4月分のSNS投稿カレンダーを作成',
+    status: 'in_progress',
+    priority: 'medium',
+    category: 'marketing',
+    assigned_to: '',
+    project_id: '',
+    due_date: '2026-04-15',
+    tags: ['SNS'],
+    sort_order: 0,
+    created_by: '',
+    created_at: '2026-04-08T09:00:00Z',
+    updated_at: '2026-04-12T14:00:00Z',
+  },
+  {
+    id: 'task-demo-3',
+    title: '請求書の送付',
+    description: '3月分の請求書を全クライアントに送付',
+    status: 'done',
+    priority: 'urgent',
+    category: 'operations',
+    assigned_to: '',
+    project_id: '',
+    due_date: '2026-04-05',
+    tags: ['経理'],
+    sort_order: 0,
+    created_by: '',
+    created_at: '2026-04-01T08:00:00Z',
+    updated_at: '2026-04-04T17:00:00Z',
+  },
+  {
+    id: 'task-demo-4',
+    title: 'チームミーティング議事録整理',
+    description: '先週の定例MTGの議事録をまとめてSlackに共有',
+    status: 'review',
+    priority: 'low',
+    category: 'general',
+    assigned_to: '',
+    project_id: '',
+    due_date: '2026-04-14',
+    tags: [],
+    sort_order: 0,
+    created_by: '',
+    created_at: '2026-04-11T10:00:00Z',
+    updated_at: '2026-04-13T09:00:00Z',
+  },
+];
