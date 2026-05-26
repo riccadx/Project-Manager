@@ -1,3 +1,15 @@
+// Project types
+export const PROJECT_TYPES = [
+  { value: 'development', label: '開発', icon: '💻', description: 'GitHub連携・コード管理向け' },
+  { value: 'general', label: '一般', icon: '📁', description: 'フォルダと資料・メモの管理向け' },
+];
+
+export function getProjectTypeInfo(type) {
+  return PROJECT_TYPES.find(t => t.value === type) || PROJECT_TYPES[0];
+}
+
+export const DEFAULT_GENERAL_FOLDERS = ['ドキュメント', '資料', 'メモ'];
+
 // Status options for projects
 export const PROJECT_STATUSES = [
   { value: 'planning', label: '企画中', className: 'status-planning' },
@@ -38,6 +50,12 @@ export function getStatusInfo(status) {
   return PROJECT_STATUSES.find(s => s.value === status) || PROJECT_STATUSES[0];
 }
 
+/** タスクが指定ユーザーに割り当てられているか */
+export function isTaskAssignedTo(task, userName) {
+  if (!userName) return true;
+  return (task.assigned_to || '') === userName;
+}
+
 export function formatDate(dateString) {
   if (!dateString) return '';
   const date = new Date(dateString);
@@ -61,9 +79,14 @@ export function formatDateTime(dateString) {
 }
 
 // Demo data for when Turso is not configured
+export const DEMO_PROJECT_FOLDERS = [];
+export const DEMO_PROJECT_ITEMS = [];
+
 export const DEMO_PROJECTS = [
   {
     id: 'demo-1',
+    project_type: 'development',
+    github_repo: 'example/ai-chatbot',
     name: 'AIチャットボット開発',
     description: '社内問い合わせ対応用のAIチャットボット。RAGを使って社内ドキュメントから回答を生成する。',
     status: 'development',
@@ -79,6 +102,7 @@ export const DEMO_PROJECTS = [
   },
   {
     id: 'demo-2',
+    project_type: 'development',
     name: 'ECサイトリニューアル',
     description: '既存ECサイトのフルリニューアル。AIを活用した商品レコメンド機能を追加。',
     status: 'planning',
@@ -94,6 +118,7 @@ export const DEMO_PROJECTS = [
   },
   {
     id: 'demo-3',
+    project_type: 'development',
     name: '自動テスト生成ツール',
     description: 'ソースコードからテストケースを自動生成するCLIツール。',
     status: 'testing',
@@ -109,6 +134,7 @@ export const DEMO_PROJECTS = [
   },
   {
     id: 'demo-4',
+    project_type: 'development',
     name: 'データ分析ダッシュボード',
     description: '売上データのリアルタイム分析ダッシュボード。AIによる予測分析機能付き。',
     status: 'done',
@@ -122,7 +148,56 @@ export const DEMO_PROJECTS = [
     created_at: '2025-11-10T10:00:00Z',
     updated_at: '2026-02-28T17:00:00Z',
   },
+  {
+    id: 'demo-5',
+    project_type: 'general',
+    name: '店舗運営マニュアル整備',
+    description: '新店舗オープンに向けた運営資料・チェックリストの管理',
+    status: 'planning',
+    progress_percent: 30,
+    difficulty: 2,
+    ai_tools: [],
+    created_by: '田中',
+    assigned_to: '田中',
+    github_repo: '',
+    architecture_overview: '',
+    setup_guide: '',
+    next_actions: '',
+    created_at: '2026-03-01T09:00:00Z',
+    updated_at: '2026-03-15T10:00:00Z',
+  },
 ];
+
+// Demo general project default folders (seeded once)
+(function seedDemoGeneralStorage() {
+  if (DEMO_PROJECT_FOLDERS.some(f => f.project_id === 'demo-5')) return;
+  const now = '2026-03-15T10:00:00Z';
+  DEFAULT_GENERAL_FOLDERS.forEach((name, i) => {
+    DEMO_PROJECT_FOLDERS.push({
+      id: `df-demo5-${i}`,
+      project_id: 'demo-5',
+      parent_id: '',
+      name,
+      sort_order: i,
+      created_at: now,
+    });
+  });
+  DEMO_PROJECT_ITEMS.push({
+    id: 'di-demo5-1',
+    project_id: 'demo-5',
+    folder_id: 'df-demo5-0',
+    item_type: 'note',
+    name: 'オープン準備チェックリスト',
+    content: '## オープン2週間前\n- [ ] スタッフ研修\n- [ ] 備品発注',
+    file_url: '',
+    link_url: '',
+    mime_type: '',
+    file_size: 0,
+    created_by: '田中',
+    created_at: now,
+    updated_at: now,
+  });
+})();
 
 // ── Task Management ──
 

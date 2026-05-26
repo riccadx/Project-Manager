@@ -41,6 +41,7 @@ async function main() {
     { name: 'assigned_to', type: "TEXT DEFAULT ''" },
     { name: 'github_repo', type: "TEXT DEFAULT ''" },
     { name: 'github_clone_path', type: "TEXT DEFAULT ''" },
+    { name: 'project_type', type: "TEXT DEFAULT 'development'" },
   ];
   for (const col of newCols) {
     try {
@@ -131,6 +132,39 @@ async function main() {
     )
   `);
   console.log('✅ comments テーブルを作成しました');
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS project_folders (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      parent_id TEXT DEFAULT '',
+      name TEXT NOT NULL,
+      sort_order INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    )
+  `);
+  console.log('✅ project_folders テーブルを作成しました');
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS project_items (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      folder_id TEXT DEFAULT '',
+      item_type TEXT NOT NULL,
+      name TEXT NOT NULL,
+      content TEXT DEFAULT '',
+      file_url TEXT DEFAULT '',
+      link_url TEXT DEFAULT '',
+      mime_type TEXT DEFAULT '',
+      file_size INTEGER DEFAULT 0,
+      created_by TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    )
+  `);
+  console.log('✅ project_items テーブルを作成しました');
 
   // Add new columns for comments if they don't exist
   const newCommentCols = [

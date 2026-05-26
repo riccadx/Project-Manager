@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import AppLayout from '@/components/AppLayout';
 import { getTasks, createTask, updateTask, deleteTask, reorderTask, getMembers, getProjects } from '@/lib/data';
-import { TASK_STATUSES, TASK_PRIORITIES, TASK_CATEGORIES, getTaskStatusInfo, getTaskPriorityInfo, getTaskCategoryInfo } from '@/lib/constants';
+import { TASK_STATUSES, TASK_PRIORITIES, TASK_CATEGORIES, getTaskStatusInfo, getTaskPriorityInfo, getTaskCategoryInfo, isTaskAssignedTo } from '@/lib/constants';
 import { useUser } from '@/lib/userContext';
 
 export default function TasksPage() {
@@ -19,6 +19,7 @@ export default function TasksPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterPriority, setFilterPriority] = useState('all');
+  const [filterAssignee, setFilterAssignee] = useState('mine');
   const [saving, setSaving] = useState(false);
   const dragItem = useRef(null);
 
@@ -28,7 +29,7 @@ export default function TasksPage() {
   };
   const [form, setForm] = useState(emptyForm);
 
-  useEffect(() => { loadAll(); }, []);
+  useEffect(() => { loadAll(); }, [user?.name]);
 
   async function loadAll() {
     setLoading(true);
@@ -46,25 +47,26 @@ export default function TasksPage() {
     setTimeout(() => setToast(null), 3000);
   }
 
-  // Filter
+  const showOnlyMine = filterAssignee === 'mine' && !!user?.name;
+
   const filtered = tasks.filter(t => {
+    const matchAssignee = !showOnlyMine || isTaskAssignedTo(t, user.name);
     const matchSearch = !searchQuery ||
       t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (t.description && t.description.toLowerCase().includes(searchQuery.toLowerCase()));
     const matchCategory = filterCategory === 'all' || t.category === filterCategory;
     const matchPriority = filterPriority === 'all' || t.priority === filterPriority;
-    return matchSearch && matchCategory && matchPriority;
+    return matchAssignee && matchSearch && matchCategory && matchPriority;
   });
 
-  // Stats
   const stats = TASK_STATUSES.map(s => ({
-    ...s, count: tasks.filter(t => t.status === s.value).length,
+    ...s, count: filtered.filter(t => t.status === s.value).length,
   }));
 
   // -- Modal --
   function openCreate() {
     setEditingTask(null);
-    setForm({ ...emptyForm, created_by: user?.name || '' });
+    setForm({ ...emptyForm, created_by: user?.name || '', assigned_to: user?.name || '' });
     setShowModal(true);
   }
   function openEdit(task) {
@@ -170,7 +172,9 @@ export default function TasksPage() {
           <div className="page-header-row">
             <div>
               <h1 className="page-title">タスクボード</h1>
-              <p className="page-description">プロジェクト横断のタスクを管理</p>
+              <p className="page-description">
+                {showOnlyMine ? `${user.name} さん担当のタスクを表示中` : '全メンバーのタスクを表示中'}
+              </p>
             </div>
             <div style={{ display: 'flex', gap: 'var(--sp-3)', alignItems: 'center' }}>
               <div className="view-toggle">
@@ -199,7 +203,7 @@ export default function TasksPage() {
         {/* Filters */}
         <div className="filter-bar">
           <input
-            type="text" placeholder="タスクを検索..."
+            type="text"
             value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
           />
           <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
@@ -210,6 +214,12 @@ export default function TasksPage() {
             <option value="all">全優先度</option>
             {TASK_PRIORITIES.map(p => <option key={p.value} value={p.value}>{p.icon} {p.label}</option>)}
           </select>
+          {user?.name && (
+            <select value={filterAssignee} onChange={(e) => setFilterAssignee(e.target.value)}>
+              <option value="mine">自分のタスク</option>
+              <option value="all">すべて</option>
+            </select>
+          )}
         </div>
 
         {/* Content */}
@@ -268,7 +278,9 @@ export default function TasksPage() {
               </thead>
               <tbody>
                 {filtered.length === 0 ? (
-                  <tr><td colSpan={6} style={{ textAlign: 'center', padding: 'var(--sp-6)', color: 'var(--text-3)' }}>タスクがありません</td></tr>
+                  <tr><td colSpan={6} style={{ textAlign: 'center', padding: 'var(--sp-6)', color: 'var(--text-3)' }}>
+                    {showOnlyMine ? '担当のタスクがありません' : 'タスクがありません'}
+                  </td></tr>
                 ) : filtered.map(task => {
                   const si = getTaskStatusInfo(task.status);
                   const pri = getTaskPriorityInfo(task.priority);
@@ -304,11 +316,11 @@ export default function TasksPage() {
                 <div className="task-modal-body">
                   <div className="form-group">
                     <label className="form-label">タイトル *</label>
-                    <input type="text" value={form.title} onChange={(e) => setForm(p => ({ ...p, title: e.target.value }))} placeholder="タスク名を入力" required />
+                    <input type="text" value={form.title} onChange={(e) => setForm(p => ({ ...p, title: e.target.value }))} required />
                   </div>
                   <div className="form-group">
                     <label className="form-label">説明</label>
-                    <textarea value={form.description} onChange={(e) => setForm(p => ({ ...p, description: e.target.value }))} placeholder="詳細を記述..." rows={3} />
+                    <textarea value={form.description} onChange={(e) => setForm(p => ({ ...p, description: e.target.value }))} rows={3} />
                   </div>
                   <div className="form-row">
                     <div className="form-group">

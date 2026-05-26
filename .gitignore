@@ -20,6 +20,10 @@
 # production
 /build
 
+# user uploads (stored locally; metadata in DB)
+/public/uploads/*
+!/public/uploads/.gitkeep
+
 # misc
 .DS_Store
 *.pem

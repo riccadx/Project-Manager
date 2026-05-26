@@ -1,5 +1,6 @@
 import { turso } from '@/lib/turso';
 import { DEMO_PROJECTS } from '@/lib/constants';
+import { seedGeneralProjectFolders } from '@/lib/projectStorage';
 import { NextResponse } from 'next/server';
 
 // GET /api/projects — List all projects
@@ -40,13 +41,19 @@ export async function GET() {
 export async function POST(request) {
   if (!turso) {
     const body = await request.json();
+    const projectType = body.project_type === 'general' ? 'general' : 'development';
     const newProject = {
       ...body,
+      project_type: projectType,
+      github_repo: projectType === 'general' ? '' : (body.github_repo || ''),
       id: `demo-${Date.now()}`,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
     DEMO_PROJECTS.unshift(newProject);
+    if (projectType === 'general') {
+      await seedGeneralProjectFolders(newProject.id);
+    }
     return NextResponse.json({ data: newProject });
   }
 
@@ -55,9 +62,12 @@ export async function POST(request) {
     const id = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const now = new Date().toISOString();
 
+    const projectType = body.project_type === 'general' ? 'general' : 'development';
+    const githubRepo = projectType === 'general' ? '' : (body.github_repo || '');
+
     await turso.execute({
-      sql: `INSERT INTO projects (id, name, description, status, progress_percent, difficulty, ai_tools, created_by, assigned_to, github_repo, architecture_overview, setup_guide, next_actions, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      sql: `INSERT INTO projects (id, name, description, status, progress_percent, difficulty, ai_tools, created_by, assigned_to, github_repo, project_type, architecture_overview, setup_guide, next_actions, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id,
         body.name || '',
@@ -68,7 +78,8 @@ export async function POST(request) {
         JSON.stringify(body.ai_tools || []),
         body.created_by || '',
         body.assigned_to || '',
-        body.github_repo || '',
+        githubRepo,
+        projectType,
         body.architecture_overview || '',
         body.setup_guide || '',
         body.next_actions || '',
@@ -76,6 +87,10 @@ export async function POST(request) {
         now,
       ],
     });
+
+    if (projectType === 'general') {
+      await seedGeneralProjectFolders(id);
+    }
 
     const result = await turso.execute({ sql: 'SELECT * FROM projects WHERE id = ?', args: [id] });
     const project = result.rows[0];

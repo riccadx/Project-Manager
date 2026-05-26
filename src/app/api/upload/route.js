@@ -1,4 +1,4 @@
-import { writeFile } from 'fs/promises';
+import { writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
 
 export async function POST(request) {
@@ -18,7 +18,9 @@ export async function POST(request) {
     // Sanitize filename to prevent issues
     const sanitizedName = file.name.replace(/[^a-zA-Z0-9.\-_]/g, '_');
     const filename = `${uniqueSuffix}-${sanitizedName}`;
-    const path = join(process.cwd(), 'public', 'uploads', filename);
+    const uploadsDir = join(process.cwd(), 'public', 'uploads');
+    await mkdir(uploadsDir, { recursive: true });
+    const path = join(uploadsDir, filename);
 
     await writeFile(path, buffer);
 

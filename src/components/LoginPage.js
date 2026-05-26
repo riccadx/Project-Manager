@@ -67,7 +67,6 @@ export default function LoginPage() {
                   type="text"
                   value={setupName}
                   onChange={(e) => setSetupName(e.target.value)}
-                  placeholder="例：田中"
                   autoFocus
                   required
                   style={{ textAlign: 'center' }}
@@ -131,7 +130,6 @@ export default function LoginPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="パスワードを入力"
                 required
                 style={{ textAlign: 'center' }}
               />

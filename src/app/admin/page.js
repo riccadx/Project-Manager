@@ -98,7 +98,6 @@ export default function AdminPage() {
                   type="text"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  placeholder="メンバー名を入力"
                   required
                 />
               </div>

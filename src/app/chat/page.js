@@ -314,7 +314,6 @@ export default function ChatPage() {
                 <textarea
                   ref={inputRef}
                   className="chat-input"
-                  placeholder="メッセージを入力... (Shift+Enterで改行)"
                   value={message}
                   rows={1}
                   style={{

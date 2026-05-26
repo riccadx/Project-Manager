@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AppLayout from '@/components/AppLayout';
 import { createProject, getMembers } from '@/lib/data';
-import { AI_TOOLS, PROJECT_STATUSES, DIFFICULTY_LEVELS } from '@/lib/constants';
+import { PROJECT_TYPES } from '@/lib/constants';
 import { useUser } from '@/lib/userContext';
 
 export default function NewProject() {
@@ -14,6 +14,7 @@ export default function NewProject() {
   const [saving, setSaving] = useState(false);
   const [membersList, setMembersList] = useState([]);
   const [form, setForm] = useState({
+    project_type: 'development',
     name: '',
     description: '',
     status: 'planning',
@@ -36,17 +37,20 @@ export default function NewProject() {
     loadMembers();
   }, []);
 
+  useEffect(() => {
+    if (user?.name && !form.created_by) {
+      setForm(prev => ({
+        ...prev,
+        created_by: user.name,
+        assigned_to: prev.assigned_to || user.name,
+      }));
+    }
+  }, [user]);
+
+  const isDevelopment = form.project_type === 'development';
+
   function handleChange(field, value) {
     setForm(prev => ({ ...prev, [field]: value }));
-  }
-
-  function toggleAiTool(tool) {
-    setForm(prev => {
-      const tools = prev.ai_tools.includes(tool)
-        ? prev.ai_tools.filter(t => t !== tool)
-        : [...prev.ai_tools, tool];
-      return { ...prev, ai_tools: tools };
-    });
   }
 
   function handleLeaderChange(name) {
@@ -74,7 +78,11 @@ export default function NewProject() {
     e.preventDefault();
     if (!form.name.trim()) return;
     setSaving(true);
-    const { data, error } = await createProject(form);
+    const payload = {
+      ...form,
+      github_repo: isDevelopment ? form.github_repo : '',
+    };
+    const { data, error } = await createProject(payload);
     setSaving(false);
     if (!error && data) router.push(`/projects/${data.id}`);
   }
@@ -86,10 +94,28 @@ export default function NewProject() {
 
         <div className="page-header">
           <h1 className="page-title">新規プロジェクト</h1>
-          <p className="page-description">AI駆動開発プロジェクトの情報を入力してください</p>
+          <p className="page-description">種別を選んでから基本情報を入力してください</p>
         </div>
 
         <form onSubmit={handleSubmit}>
+          <div className="card" style={{ marginBottom: 'var(--sp-5)' }}>
+            <h2 style={{ marginBottom: 'var(--sp-4)' }}>プロジェクト種別 *</h2>
+            <div className="project-type-picker">
+              {PROJECT_TYPES.map(type => (
+                <button
+                  key={type.value}
+                  type="button"
+                  className={`project-type-option${form.project_type === type.value ? ' is-selected' : ''}`}
+                  onClick={() => handleChange('project_type', type.value)}
+                >
+                  <span className="project-type-option-icon">{type.icon}</span>
+                  <span className="project-type-option-label">{type.label}プロジェクト</span>
+                  <span className="project-type-option-desc">{type.description}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="card" style={{ marginBottom: 'var(--sp-5)' }}>
             <h2 style={{ marginBottom: 'var(--sp-5)' }}>基本情報</h2>
 
@@ -99,7 +125,6 @@ export default function NewProject() {
                 type="text"
                 value={form.name}
                 onChange={(e) => handleChange('name', e.target.value)}
-                placeholder="例: AIチャットボット開発"
                 required
               />
             </div>
@@ -109,7 +134,6 @@ export default function NewProject() {
               <textarea
                 value={form.description}
                 onChange={(e) => handleChange('description', e.target.value)}
-                placeholder="プロジェクトの目的や概要を記述..."
                 rows={3}
               />
             </div>
@@ -158,19 +182,22 @@ export default function NewProject() {
               </select>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">GitHubリポジトリ（任意）</label>
-              <input
-                type="text"
-                value={form.github_repo}
-                onChange={(e) => handleChange('github_repo', e.target.value)}
-                placeholder="例: owner/repo-name"
-              />
-              <p className="form-help">GitHubのリポジトリをowner/repo形式で入力</p>
-            </div>
+            {isDevelopment ? (
+              <div className="form-group">
+                <label className="form-label">GitHubリポジトリ（任意）</label>
+                <input
+                  type="text"
+                  value={form.github_repo}
+                  onChange={(e) => handleChange('github_repo', e.target.value)}
+                />
+                <p className="form-help">GitHubのリポジトリを owner/repo 形式で入力</p>
+              </div>
+            ) : (
+              <p className="form-help" style={{ marginTop: 'var(--sp-2)' }}>
+                作成後、プロジェクト内に「ドキュメント」「資料」「メモ」フォルダが自動作成されます。メモ・ファイル・リンクを追加してデータを管理できます。
+              </p>
+            )}
           </div>
-
-
 
           <div className="form-actions">
             <Link href="/" className="btn btn-secondary">キャンセル</Link>

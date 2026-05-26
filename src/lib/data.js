@@ -98,6 +98,73 @@ export async function removeMemberAPI(id) {
   }
 }
 
+// ── Project storage (general projects) ──
+
+export async function getProjectStorage(projectId) {
+  try {
+    const res = await fetch(`/api/projects/${projectId}/storage`);
+    const json = await res.json();
+    if (!res.ok) return { data: { folders: [], items: [] }, error: json.error, isDemo: false };
+    return { data: json.data || { folders: [], items: [] }, error: null, isDemo: json.isDemo || false };
+  } catch (error) {
+    return { data: { folders: [], items: [] }, error: error.message, isDemo: false };
+  }
+}
+
+export async function createProjectFolder(projectId, { name, parent_id = '' }) {
+  try {
+    const res = await fetch(`/api/projects/${projectId}/storage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'folder', name, parent_id }),
+    });
+    const json = await res.json();
+    return { data: json.data || null, error: json.error || null };
+  } catch (error) {
+    return { data: null, error: error.message };
+  }
+}
+
+export async function createProjectItem(projectId, item) {
+  try {
+    const res = await fetch(`/api/projects/${projectId}/storage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'item', ...item }),
+    });
+    const json = await res.json();
+    return { data: json.data || null, error: json.error || null };
+  } catch (error) {
+    return { data: null, error: error.message };
+  }
+}
+
+export async function updateProjectStorage(projectId, payload) {
+  try {
+    const res = await fetch(`/api/projects/${projectId}/storage`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    return { data: json.data || null, error: json.error || null };
+  } catch (error) {
+    return { data: null, error: error.message };
+  }
+}
+
+export async function deleteProjectStorage(projectId, kind, id) {
+  try {
+    const res = await fetch(`/api/projects/${projectId}/storage?kind=${kind}&id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    const json = await res.json();
+    return { error: json.error || null };
+  } catch (error) {
+    return { error: error.message };
+  }
+}
+
 // ── Handoff Notes ──
 
 export async function getHandoffNotes(projectId) {

@@ -70,7 +70,7 @@ export async function PUT(request, { params }) {
     const now = new Date().toISOString();
 
     // Build SET clause dynamically
-    const fields = ['name', 'description', 'status', 'progress_percent', 'difficulty', 'ai_tools', 'created_by', 'assigned_to', 'github_repo', 'github_clone_path', 'architecture_overview', 'setup_guide', 'next_actions'];
+    const fields = ['name', 'description', 'status', 'progress_percent', 'difficulty', 'ai_tools', 'created_by', 'assigned_to', 'github_repo', 'github_clone_path', 'project_type', 'architecture_overview', 'setup_guide', 'next_actions'];
     const setClauses = [];
     const args = [];
 

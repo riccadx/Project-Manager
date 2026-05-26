@@ -4,8 +4,9 @@ import { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AppLayout from '@/components/AppLayout';
+import ProjectStoragePanel from '@/components/ProjectStoragePanel';
 import { getProject, updateProject, deleteProject, getHandoffNotes, createHandoffNote, getActivityLogs, createActivityLog, getMembers, getTasks, createTask, updateTask, deleteTask, reorderTask } from '@/lib/data';
-import { getStatusInfo, getDifficultyInfo, formatDate, formatDateTime, PROJECT_STATUSES, AI_TOOLS, DIFFICULTY_LEVELS, TASK_STATUSES, TASK_PRIORITIES, TASK_CATEGORIES, getTaskStatusInfo, getTaskPriorityInfo, getTaskCategoryInfo } from '@/lib/constants';
+import { getStatusInfo, formatDate, formatDateTime, PROJECT_STATUSES, PROJECT_TYPES, TASK_STATUSES, TASK_PRIORITIES, TASK_CATEGORIES, getTaskStatusInfo, getTaskPriorityInfo, getTaskCategoryInfo, isTaskAssignedTo, getProjectTypeInfo } from '@/lib/constants';
 import { useUser } from '@/lib/userContext';
 
 export default function ProjectDetail({ params }) {
@@ -37,7 +38,6 @@ export default function ProjectDetail({ params }) {
   const [projectTasks, setProjectTasks] = useState([]);
   const [tasksLoading, setTasksLoading] = useState(false);
   const [showTaskModal, setShowTaskModal] = useState(false);
-  const [generatingTasks, setGeneratingTasks] = useState(false);
   const [cloning, setCloning] = useState(false);
   const [editingTaskItem, setEditingTaskItem] = useState(null);
   const [savingTask, setSavingTask] = useState(false);
@@ -47,6 +47,12 @@ export default function ProjectDetail({ params }) {
     category: 'general', assigned_to: '', due_date: '', tags: [],
   };
   const [taskForm, setTaskForm] = useState(emptyTaskForm);
+  const [taskAssigneeFilter, setTaskAssigneeFilter] = useState('mine');
+
+  const showOnlyMyTasks = taskAssigneeFilter === 'mine' && !!user?.name;
+  const visibleProjectTasks = showOnlyMyTasks
+    ? projectTasks.filter(t => isTaskAssignedTo(t, user.name))
+    : projectTasks;
 
   // Auto-calc progress from tasks
   const taskProgress = projectTasks.length > 0
@@ -54,6 +60,13 @@ export default function ProjectDetail({ params }) {
     : (project?.progress_percent || 0);
 
   useEffect(() => { loadProject(); loadMembers(); }, [id]);
+
+  useEffect(() => {
+    if (!editing) return;
+    const t = editForm.project_type || project?.project_type || 'development';
+    if (t === 'general' && activeTab === 'github') setActiveTab('storage');
+    if (t === 'development' && activeTab === 'storage') setActiveTab('overview');
+  }, [editing, editForm.project_type, project?.project_type, activeTab]);
 
   async function loadProject() {
     setLoading(true);
@@ -82,26 +95,6 @@ export default function ProjectDetail({ params }) {
     const { data } = await getTasks({ project_id: id });
     setProjectTasks(data || []);
     setTasksLoading(false);
-  }
-
-  async function handleGenerateTasks() {
-    if (!project?.description) {
-      showToast('AI自動生成には、プロジェクトの「概要」を入力してください', 'error');
-      return;
-    }
-    setGeneratingTasks(true);
-    try {
-      showToast('AIがタスクを生成中です...');
-      const res = await fetch(`/api/projects/${id}/tasks/generate`, { method: 'POST' });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || '通信エラー');
-      showToast('タスクを自動生成しました！');
-      loadProjectTasks();
-    } catch (e) {
-      showToast(e.message, 'error');
-    } finally {
-      setGeneratingTasks(false);
-    }
   }
 
   async function handleClone() {
@@ -141,13 +134,12 @@ export default function ProjectDetail({ params }) {
     setEditForm(prev => ({ ...prev, [field]: value }));
   }
 
-  function toggleEditAiTool(tool) {
-    setEditForm(prev => {
-      const tools = (prev.ai_tools || []).includes(tool)
-        ? prev.ai_tools.filter(t => t !== tool)
-        : [...(prev.ai_tools || []), tool];
-      return { ...prev, ai_tools: tools };
-    });
+  function handleEditProjectTypeChange(type) {
+    setEditForm(prev => ({
+      ...prev,
+      project_type: type,
+      github_repo: type === 'general' ? '' : prev.github_repo,
+    }));
   }
 
   function handleEditLeaderChange(name) {
@@ -173,10 +165,23 @@ export default function ProjectDetail({ params }) {
 
   async function handleSave() {
     setSaving(true);
-    const { data, error } = await updateProject(id, editForm);
+    const projectType = editForm.project_type === 'general' ? 'general' : 'development';
+    const payload = {
+      ...editForm,
+      project_type: projectType,
+      github_repo: projectType === 'general' ? '' : (editForm.github_repo || ''),
+    };
+    const wasGeneral = (project.project_type || 'development') === 'general';
+    const { data, error } = await updateProject(id, payload);
     setSaving(false);
     if (!error && data) {
-      // Log activity
+      if (projectType === 'general' && !wasGeneral) {
+        await fetch(`/api/projects/${id}/storage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'seed' }),
+        });
+      }
       await createActivityLog({
         project_id: id,
         actor_name: user?.name || '',
@@ -185,7 +190,10 @@ export default function ProjectDetail({ params }) {
         details: 'プロジェクト情報を更新しました',
       });
       setProject(data);
+      setEditForm({ ...data });
       setEditing(false);
+      if (projectType === 'general' && activeTab === 'github') setActiveTab('storage');
+      if (projectType === 'development' && activeTab === 'storage') setActiveTab('overview');
       showToast('プロジェクトを更新しました');
     } else {
       showToast('更新に失敗しました', 'error');
@@ -267,12 +275,18 @@ export default function ProjectDetail({ params }) {
   }
 
   const statusInfo = getStatusInfo(project.status);
+  const displayType = editing ? (editForm.project_type || project.project_type || 'development') : (project.project_type || 'development');
+  const typeInfo = getProjectTypeInfo(displayType);
+  const isDevelopment = typeInfo.value === 'development';
+  const editIsDevelopment = (editForm.project_type || project.project_type || 'development') === 'development';
 
   const tabs = [
     { key: 'overview', label: '概要', icon: '📋' },
     { key: 'tasks', label: 'タスク', icon: '✅' },
     { key: 'activity', label: '活動ログ', icon: '📜' },
-    { key: 'github', label: 'Git / GitHub', icon: '🔗' },
+    ...(isDevelopment
+      ? [{ key: 'github', label: 'Git / GitHub', icon: '🔗' }]
+      : [{ key: 'storage', label: 'データ管理', icon: '📁' }]),
   ];
 
   const ACTION_LABELS = {
@@ -303,14 +317,16 @@ export default function ProjectDetail({ params }) {
               <h1 className="detail-title" style={{ wordBreak: 'break-word' }}>{project.name}</h1>
             )}
             <div className="detail-meta">
-
+              <span className={`project-type-badge type-${typeInfo.value}`}>
+                {typeInfo.icon} {typeInfo.label}
+              </span>
               <span className="detail-meta-item" style={{display:'flex', gap:'8px', alignItems:'center'}}>
                 <span>👑 リーダー: {(project.assigned_to || '').split(', ').filter(Boolean)[0] || project.created_by || '未設定'}</span>
                 {(project.assigned_to || '').split(', ').filter(Boolean).length > 1 && (
                   <span style={{ color: 'var(--text-3)' }}>|  👥 メンバー: {(project.assigned_to || '').split(', ').filter(Boolean).slice(1).join(', ')}</span>
                 )}
               </span>
-              {project.github_repo && (
+              {isDevelopment && project.github_repo && (
                 <span className="detail-meta-item">🔗 {project.github_repo}</span>
               )}
               <span className="detail-meta-item">更新: {formatDateTime(project.updated_at)}</span>
@@ -366,6 +382,23 @@ export default function ProjectDetail({ params }) {
           </div>
           {editing && (
             <>
+              <div style={{ marginTop: 'var(--sp-4)' }}>
+                <label className="form-label">プロジェクト種別</label>
+                <div className="project-type-picker" style={{ marginTop: 'var(--sp-2)' }}>
+                  {PROJECT_TYPES.map(type => (
+                    <button
+                      key={type.value}
+                      type="button"
+                      className={`project-type-option${(editForm.project_type || project.project_type || 'development') === type.value ? ' is-selected' : ''}`}
+                      onClick={() => handleEditProjectTypeChange(type.value)}
+                    >
+                      <span className="project-type-option-icon">{type.icon}</span>
+                      <span className="project-type-option-label">{type.label}プロジェクト</span>
+                      <span className="project-type-option-desc">{type.description}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <div style={{ marginTop: 'var(--sp-4)' }}>
                 <label className="form-label">プロジェクトリーダー</label>
@@ -409,16 +442,22 @@ export default function ProjectDetail({ params }) {
                   }
                 </select>
               </div>
-              <div style={{ marginTop: 'var(--sp-4)' }}>
-                <label className="form-label">GitHubリポジトリ</label>
-                <input
-                  type="text"
-                  value={editForm.github_repo || ''}
-                  onChange={(e) => handleEditChange('github_repo', e.target.value)}
-                  placeholder="例: owner/repo-name"
-                />
-                <p className="form-help">GitHubのリポジトリをowner/repo形式で入力</p>
-              </div>
+              {editIsDevelopment && (
+                <div style={{ marginTop: 'var(--sp-4)' }}>
+                  <label className="form-label">GitHubリポジトリ</label>
+                  <input
+                    type="text"
+                    value={editForm.github_repo || ''}
+                    onChange={(e) => handleEditChange('github_repo', e.target.value)}
+                  />
+                  <p className="form-help">GitHubのリポジトリをowner/repo形式で入力</p>
+                </div>
+              )}
+              {!editIsDevelopment && (
+                <p className="form-help" style={{ marginTop: 'var(--sp-4)' }}>
+                  一般プロジェクトでは「データ管理」タブでフォルダ・メモ・ファイルを管理できます。
+                </p>
+              )}
             </>
           )}
         </div>
@@ -448,7 +487,6 @@ export default function ProjectDetail({ params }) {
                 <textarea
                   value={editForm.description || ''}
                   onChange={(e) => handleEditChange('description', e.target.value)}
-                  placeholder="プロジェクトの概要を記述..."
                   rows={6}
                 />
               ) : (
@@ -492,6 +530,17 @@ export default function ProjectDetail({ params }) {
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* ── データ管理タブ（一般プロジェクト） ── */}
+          {activeTab === 'storage' && (
+            <div>
+              <h3 className="detail-section-title">📁 データ管理</h3>
+              <p style={{ fontSize: '13px', color: 'var(--text-3)', marginBottom: 'var(--sp-5)' }}>
+                フォルダを作成し、メモ・ファイル・リンクをプロジェクト内で整理できます。
+              </p>
+              <ProjectStoragePanel projectId={id} user={user} />
             </div>
           )}
 
@@ -587,25 +636,42 @@ export default function ProjectDetail({ params }) {
           {/* ── タスクタブ ── */}
           {activeTab === 'tasks' && (
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-5)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-5)', flexWrap: 'wrap', gap: 'var(--sp-3)' }}>
                 <div>
                   <h3 className="detail-section-title" style={{ marginBottom: 0 }}>✅ タスク管理</h3>
                   <p style={{ fontSize: '12px', color: 'var(--text-3)', marginTop: 'var(--sp-1)' }}>
-                    {projectTasks.filter(t => t.status === 'done').length}/{projectTasks.length} 完了
+                    {showOnlyMyTasks ? (
+                      <>
+                        自分: {visibleProjectTasks.filter(t => t.status === 'done').length}/{visibleProjectTasks.length} 完了
+                        {projectTasks.length > visibleProjectTasks.length && (
+                          <span>（プロジェクト全体: {projectTasks.filter(t => t.status === 'done').length}/{projectTasks.length}）</span>
+                        )}
+                      </>
+                    ) : (
+                      <>{projectTasks.filter(t => t.status === 'done').length}/{projectTasks.length} 完了</>
+                    )}
                   </p>
                 </div>
-                <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>
-                  <button 
-                    className="btn btn-secondary btn-sm" 
-                    onClick={handleGenerateTasks}
-                    disabled={generatingTasks}
-                    style={{ background: 'var(--bg-raised)' }}
-                  >
-                    {generatingTasks ? '🔄 生成中...' : '✨ AIで自動生成'}
-                  </button>
+                <div style={{ display: 'flex', gap: 'var(--sp-2)', alignItems: 'center', flexWrap: 'wrap' }}>
+                  {user?.name && (
+                    <select
+                      value={taskAssigneeFilter}
+                      onChange={(e) => setTaskAssigneeFilter(e.target.value)}
+                      style={{ fontSize: '12px', maxWidth: '140px' }}
+                    >
+                      <option value="mine">自分のタスク</option>
+                      <option value="all">すべて</option>
+                    </select>
+                  )}
                   <button className="btn btn-primary btn-sm" onClick={() => {
                     setEditingTaskItem(null);
-                    setTaskForm({ ...emptyTaskForm, project_id: id, created_by: user?.name || '', sort_order: projectTasks.length });
+                    setTaskForm({
+                      ...emptyTaskForm,
+                      project_id: id,
+                      created_by: user?.name || '',
+                      assigned_to: user?.name || '',
+                      sort_order: projectTasks.length,
+                    });
                     setShowTaskModal(true);
                   }}>＋ タスクを追加</button>
                 </div>
@@ -630,9 +696,21 @@ export default function ProjectDetail({ params }) {
                   <p>まだタスクがありません</p>
                   <p style={{ fontSize: '12px', marginTop: 'var(--sp-2)' }}>「＋ タスクを追加」から始めましょう</p>
                 </div>
+              ) : visibleProjectTasks.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: 'var(--sp-8)', color: 'var(--text-3)' }}>
+                  <p>担当のタスクはありません</p>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ marginTop: 'var(--sp-3)' }}
+                    onClick={() => setTaskAssigneeFilter('all')}
+                  >
+                    すべてのタスクを表示
+                  </button>
+                </div>
               ) : (
                 <div className="task-ordered-list">
-                  {projectTasks
+                  {visibleProjectTasks
                     .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
                     .map((task, index) => {
                       const isDone = task.status === 'done';
@@ -640,8 +718,12 @@ export default function ProjectDetail({ params }) {
                         <div
                           key={task.id}
                           className={`task-ordered-item ${isDone ? 'task-done' : ''}`}
-                          draggable
-                          onDragStart={(e) => { dragItemRef.current = { task, index }; e.currentTarget.classList.add('dragging'); }}
+                          draggable={!showOnlyMyTasks}
+                          onDragStart={(e) => {
+                            if (showOnlyMyTasks) return;
+                            dragItemRef.current = { task, index };
+                            e.currentTarget.classList.add('dragging');
+                          }}
                           onDragEnd={(e) => { e.currentTarget.classList.remove('dragging'); dragItemRef.current = null; }}
                           onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('task-drop-target'); }}
                           onDragLeave={(e) => { e.currentTarget.classList.remove('task-drop-target'); }}
@@ -690,8 +772,9 @@ export default function ProjectDetail({ params }) {
                             </div>
                           </div>
 
-                          {/* Drag handle */}
-                          <div className="task-drag-handle" title="ドラッグで並べ替え">⠿</div>
+                          {!showOnlyMyTasks && (
+                            <div className="task-drag-handle" title="ドラッグで並べ替え">⠿</div>
+                          )}
                         </div>
                       );
                     })}
@@ -727,7 +810,7 @@ export default function ProjectDetail({ params }) {
                 <div className="task-modal-body">
                   <div className="form-group">
                     <label className="form-label">タスクの内容 *</label>
-                    <input type="text" value={taskForm.title} onChange={(e) => setTaskForm(p => ({ ...p, title: e.target.value }))} placeholder="やるべきことを入力..." required />
+                    <input type="text" value={taskForm.title} onChange={(e) => setTaskForm(p => ({ ...p, title: e.target.value }))} required />
                   </div>
                 </div>
                 <div className="task-modal-footer">
