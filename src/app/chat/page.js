@@ -1,13 +1,13 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import AppLayout from '@/components/AppLayout';
 import { getProjects, getComments, createComment, markCommentsAsRead } from '@/lib/data';
-import { formatDateTime } from '@/lib/constants';
+import { isProjectAssignedTo } from '@/lib/constants';
 import { useUser } from '@/lib/userContext';
 
 export default function ChatPage() {
-  const { user } = useUser();
+  const { user, isAdmin } = useUser();
   const [projects, setProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState(null);
   const [comments, setComments] = useState([]);
@@ -17,20 +17,57 @@ export default function ChatPage() {
   const [files, setFiles] = useState([]);
   const fileInputRef = useRef(null);
   const isComposingRef = useRef(false);
-  const [lastMessageCounts, setLastMessageCounts] = useState({});
+  const [projectSearch, setProjectSearch] = useState('');
+  const [messageSearch, setMessageSearch] = useState('');
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   const pollingRef = useRef(null);
 
+  const visibleProjects = useMemo(() => {
+    if (isAdmin) return projects;
+    if (!user?.name) return [];
+    return projects.filter(p => isProjectAssignedTo(p, user.name));
+  }, [projects, user?.name, isAdmin]);
+
+  const filteredProjects = useMemo(() => {
+    const q = projectSearch.trim().toLowerCase();
+    if (!q) return visibleProjects;
+    return visibleProjects.filter(p => {
+      const name = (p.name || '').toLowerCase();
+      const desc = (p.description || '').toLowerCase();
+      const assignee = (p.assigned_to || p.created_by || '').toLowerCase();
+      return name.includes(q) || desc.includes(q) || assignee.includes(q);
+    });
+  }, [visibleProjects, projectSearch]);
+
+  const displayedComments = useMemo(() => {
+    const q = messageSearch.trim().toLowerCase();
+    if (!q) return comments;
+    return comments.filter(c => {
+      const text = (c.message || '').toLowerCase();
+      const author = (c.author_name || '').toLowerCase();
+      return text.includes(q) || author.includes(q);
+    });
+  }, [comments, messageSearch]);
+
   // Load projects
   useEffect(() => {
     loadProjects();
-  }, []);
+  }, [user?.name, isAdmin]);
 
   async function loadProjects() {
     const { data } = await getProjects();
     setProjects(data || []);
   }
+
+  // 担当外プロジェクトが選択されていたら解除
+  useEffect(() => {
+    if (!selectedProject) return;
+    if (!visibleProjects.some(p => p.id === selectedProject.id)) {
+      setSelectedProject(null);
+      setComments([]);
+    }
+  }, [visibleProjects, selectedProject]);
 
   // Load comments for selected project
   const loadComments = useCallback(async (projectId) => {
@@ -45,14 +82,19 @@ export default function ChatPage() {
   // Select project
   function selectProject(project) {
     setSelectedProject(project);
+    setMessageSearch('');
     setLoading(true);
-    loadComments(project.id).then(() => setLoading(false));
+    loadComments(project.id).then(() => {
+      setLoading(false);
+      requestAnimationFrame(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+      });
+    });
   }
 
-  // Auto-scroll to bottom
-  useEffect(() => {
+  function scrollToLatest() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [comments]);
+  }
 
   // Polling: refresh every 15s
   useEffect(() => {
@@ -96,6 +138,7 @@ export default function ChatPage() {
       created_at: new Date().toISOString(),
     };
     setComments(prev => [...prev, optimistic]);
+    setMessageSearch('');
     setMessage('');
     setFiles([]);
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -114,6 +157,7 @@ export default function ChatPage() {
     if (data) {
       setComments(prev => prev.map(c => c.id === optimistic.id ? data : c));
     }
+    requestAnimationFrame(scrollToLatest);
     inputRef.current?.focus();
   }
 
@@ -129,25 +173,43 @@ export default function ChatPage() {
     return new Date(dt).toLocaleDateString('ja-JP', { month: 'short', day: 'numeric' });
   }
 
-  // Get last message per project
-  const projectLastMessages = {};
-  // We'd need to fetch all, but for now we'll show within selected
-
   return (
     <AppLayout>
+      <div className="chat-page">
       <div className="chat-layout">
 
         {/* Left Panel — Project List */}
         <div className="chat-sidebar">
           <div className="chat-sidebar-header">
             <h2 className="chat-sidebar-title">💬 チャット</h2>
-            <span className="chat-sidebar-count">{projects.length}</span>
+            <span className="chat-sidebar-count">
+              {projectSearch.trim() ? `${filteredProjects.length}/${visibleProjects.length}` : visibleProjects.length}
+            </span>
+          </div>
+          {!isAdmin && user?.name && (
+            <p className="chat-sidebar-filter-hint">担当プロジェクトのみ表示</p>
+          )}
+          {isAdmin && (
+            <p className="chat-sidebar-filter-hint">管理者：すべてのプロジェクト</p>
+          )}
+          <div className="chat-sidebar-search">
+            <input
+              type="search"
+              className="chat-search-input"
+              value={projectSearch}
+              onChange={(e) => setProjectSearch(e.target.value)}
+              aria-label="プロジェクトを検索"
+            />
           </div>
           <div className="chat-sidebar-list">
-            {projects.length === 0 ? (
-              <div className="chat-empty-state">プロジェクトがありません</div>
+            {visibleProjects.length === 0 ? (
+              <div className="chat-empty-state">
+                {isAdmin ? 'プロジェクトがありません' : '担当のプロジェクトがありません'}
+              </div>
+            ) : filteredProjects.length === 0 ? (
+              <div className="chat-empty-state">検索に一致するプロジェクトがありません</div>
             ) : (
-              projects.map(project => (
+              filteredProjects.map(project => (
                 <button
                   key={project.id}
                   className={`chat-project-item ${selectedProject?.id === project.id ? 'active' : ''}`}
@@ -205,6 +267,21 @@ export default function ChatPage() {
                 </a>
               </div>
 
+              <div className="chat-message-search">
+                <input
+                  type="search"
+                  className="chat-search-input"
+                  value={messageSearch}
+                  onChange={(e) => setMessageSearch(e.target.value)}
+                  aria-label="メッセージを検索"
+                />
+                {messageSearch.trim() && (
+                  <span className="chat-search-result-count">
+                    {displayedComments.length} 件
+                  </span>
+                )}
+              </div>
+
               {/* Messages */}
               <div className="chat-messages">
                 {loading ? (
@@ -215,11 +292,15 @@ export default function ChatPage() {
                     <p>まだメッセージがありません</p>
                     <p style={{ fontSize: '12px', marginTop: '4px', color: 'var(--text-3)' }}>最初のメッセージを送ってみましょう！</p>
                   </div>
+                ) : displayedComments.length === 0 ? (
+                  <div className="chat-messages-empty">
+                    <p>検索に一致するメッセージがありません</p>
+                  </div>
                 ) : (
                   <>
-                    {comments.map((comment, idx) => {
+                    {displayedComments.map((comment, idx) => {
                       const isMine = comment.author_name === user?.name;
-                      const prevComment = idx > 0 ? comments[idx - 1] : null;
+                      const prevComment = idx > 0 ? displayedComments[idx - 1] : null;
                       const showDate = !prevComment ||
                         new Date(comment.created_at).toDateString() !== new Date(prevComment.created_at).toDateString();
                       const showAvatar = !isMine && (
@@ -285,7 +366,7 @@ export default function ChatPage() {
 
               {/* Input */}
               {files.length > 0 && (
-                <div style={{ padding: '8px 16px', display: 'flex', gap: '8px', flexWrap: 'wrap', borderTop: '1px solid var(--border)' }}>
+                <div className="chat-attachments-preview">
                   {files.map((f, i) => (
                     <div key={i} style={{ padding: '4px 8px', background: 'var(--bg-3)', borderRadius: '16px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                       📎 {f.name}
@@ -356,6 +437,7 @@ export default function ChatPage() {
             </>
           )}
         </div>
+      </div>
       </div>
     </AppLayout>
   );

@@ -12,7 +12,7 @@ import { formatDateTime } from '@/lib/constants';
 
 const ITEM_ICONS = { note: '📝', file: '📎', link: '🔗' };
 
-export default function ProjectStoragePanel({ projectId, user }) {
+export default function ProjectStoragePanel({ projectId, projectName, user }) {
   const [folders, setFolders] = useState([]);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -25,7 +25,12 @@ export default function ProjectStoragePanel({ projectId, user }) {
   const [isDemo, setIsDemo] = useState(false);
   const fileInputRef = useRef(null);
 
-  useEffect(() => { loadStorage(); }, [projectId]);
+  useEffect(() => {
+    setCurrentFolderId('');
+    setFolders([]);
+    setItems([]);
+    loadStorage();
+  }, [projectId]);
 
   async function loadStorage() {
     setLoading(true);
@@ -39,24 +44,10 @@ export default function ProjectStoragePanel({ projectId, user }) {
       setLoading(false);
       return;
     }
-    if (data.folders.length === 0 && data.items.length === 0) {
-      const seedRes = await fetch(`/api/projects/${projectId}/storage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'seed' }),
-      });
-      const seedJson = await seedRes.json();
-      if (!seedRes.ok) {
-        setStorageError(seedJson.error || '初期フォルダの作成に失敗しました');
-        setLoading(false);
-        return;
-      }
-      ({ data, error, isDemo: demo } = await getProjectStorage(projectId));
-      if (error) {
-        setStorageError(error);
-        setLoading(false);
-        return;
-      }
+    if (data?.project_id && data.project_id !== projectId) {
+      setStorageError('プロジェクトIDが一致しません。再読み込みしてください。');
+      setLoading(false);
+      return;
     }
     setFolders(data?.folders || []);
     setItems(data?.items || []);
@@ -207,6 +198,15 @@ export default function ProjectStoragePanel({ projectId, user }) {
 
   return (
     <div className="project-storage">
+      <p className="project-storage-scope" style={{
+        fontSize: '12px', color: 'var(--text-3)', marginBottom: 'var(--sp-4)',
+        padding: 'var(--sp-2) var(--sp-3)', background: 'var(--bg-raised)',
+        borderRadius: 'var(--r-sm)', border: '1px solid var(--border)',
+      }}>
+        このプロジェクト専用のデータ領域です
+        {projectName ? ` — ${projectName}` : ''}
+        <span className="mono" style={{ marginLeft: '8px', fontSize: '10px', opacity: 0.7 }}>{projectId}</span>
+      </p>
       {storageError && (
         <div className="demo-banner" style={{ marginBottom: 'var(--sp-4)', color: 'var(--error)' }}>
           <span>⚠</span>
@@ -276,7 +276,9 @@ export default function ProjectStoragePanel({ projectId, user }) {
         </h4>
         {folderItems.length === 0 ? (
           <p className="project-storage-empty">
-            このフォルダにはまだデータがありません。メモ・ファイル・リンクを追加できます。
+            {currentFolderId === '' && childFolders.length === 0
+              ? 'フォルダもデータもまだありません。「＋ フォルダ」や「＋ メモ」から追加できます。'
+              : 'このフォルダにはまだデータがありません。メモ・ファイル・リンクを追加できます。'}
           </p>
         ) : (
           <ul className="project-storage-item-list">

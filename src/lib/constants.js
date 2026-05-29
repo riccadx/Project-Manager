@@ -1,14 +1,16 @@
 // Project types
 export const PROJECT_TYPES = [
-  { value: 'development', label: '開発', icon: '💻', description: 'GitHub連携・コード管理向け' },
-  { value: 'general', label: '一般', icon: '📁', description: 'フォルダと資料・メモの管理向け' },
+  { value: 'development', label: '開発', icon: '💻', description: 'GitHub連携＋データ管理向け' },
+  { value: 'general', label: '一般', icon: '📁', description: 'データ管理・運営業務向け' },
 ];
 
 export function getProjectTypeInfo(type) {
   return PROJECT_TYPES.find(t => t.value === type) || PROJECT_TYPES[0];
 }
 
-export const DEFAULT_GENERAL_FOLDERS = ['ドキュメント', '資料', 'メモ'];
+/** デモ用サンプルプロジェクト（demo-5）の初期フォルダ名のみ */
+export const DEFAULT_PROJECT_STORAGE_FOLDERS = ['ドキュメント', '資料', 'メモ'];
+export const DEFAULT_GENERAL_FOLDERS = DEFAULT_PROJECT_STORAGE_FOLDERS;
 
 // Status options for projects
 export const PROJECT_STATUSES = [
@@ -54,6 +56,14 @@ export function getStatusInfo(status) {
 export function isTaskAssignedTo(task, userName) {
   if (!userName) return true;
   return (task.assigned_to || '') === userName;
+}
+
+/** プロジェクトに指定ユーザーが参加しているか（リーダー・メンバー） */
+export function isProjectAssignedTo(project, userName) {
+  if (!userName) return true;
+  const members = (project.assigned_to || '').split(', ').filter(Boolean);
+  if (members.length > 0) return members.includes(userName);
+  return (project.created_by || '') === userName;
 }
 
 export function formatDate(dateString) {

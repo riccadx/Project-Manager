@@ -1,6 +1,6 @@
 import { turso } from '@/lib/turso';
 import { DEMO_PROJECTS } from '@/lib/constants';
-import { seedGeneralProjectFolders } from '@/lib/projectStorage';
+import { ensureProjectsSchema } from '@/lib/dbSchema';
 import { NextResponse } from 'next/server';
 
 // GET /api/projects — List all projects
@@ -10,6 +10,7 @@ export async function GET() {
   }
 
   try {
+    await ensureProjectsSchema();
     const result = await turso.execute(`
       SELECT 
         p.*,
@@ -51,13 +52,11 @@ export async function POST(request) {
       updated_at: new Date().toISOString(),
     };
     DEMO_PROJECTS.unshift(newProject);
-    if (projectType === 'general') {
-      await seedGeneralProjectFolders(newProject.id);
-    }
     return NextResponse.json({ data: newProject });
   }
 
   try {
+    await ensureProjectsSchema();
     const body = await request.json();
     const id = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const now = new Date().toISOString();
@@ -87,10 +86,6 @@ export async function POST(request) {
         now,
       ],
     });
-
-    if (projectType === 'general') {
-      await seedGeneralProjectFolders(id);
-    }
 
     const result = await turso.execute({ sql: 'SELECT * FROM projects WHERE id = ?', args: [id] });
     const project = result.rows[0];

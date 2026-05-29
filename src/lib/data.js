@@ -31,6 +31,7 @@ export async function createProject(project) {
       body: JSON.stringify(project),
     });
     const json = await res.json();
+    if (!res.ok) return { data: null, error: json.error || 'プロジェクトの作成に失敗しました' };
     return { data: json.data || null, error: json.error || null };
   } catch (error) {
     return { data: null, error: error.message };

@@ -1,5 +1,6 @@
 import { turso } from '@/lib/turso';
 import { DEMO_PROJECTS } from '@/lib/constants';
+import { ensureProjectsSchema } from '@/lib/dbSchema';
 import { NextResponse } from 'next/server';
 
 // GET /api/projects/[id] — Get single project
@@ -13,6 +14,7 @@ export async function GET(request, { params }) {
   }
 
   try {
+    await ensureProjectsSchema();
     const result = await turso.execute({ 
       sql: `
         SELECT 
@@ -66,6 +68,7 @@ export async function PUT(request, { params }) {
   }
 
   try {
+    await ensureProjectsSchema();
     const body = await request.json();
     const now = new Date().toISOString();
 

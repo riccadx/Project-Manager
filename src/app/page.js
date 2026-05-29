@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AppLayout from '@/components/AppLayout';
 import { getProjects } from '@/lib/data';
-import { getStatusInfo, formatDate, getProjectTypeInfo } from '@/lib/constants';
+import { getStatusInfo, formatDate, getProjectTypeInfo, isProjectAssignedTo } from '@/lib/constants';
+import { useUser } from '@/lib/userContext';
 
 const CHART_HEIGHT = 340;
 
@@ -242,6 +243,7 @@ function ProjectListTable({ sortedProjects, onRowClick }) {
 
 export default function Dashboard() {
   const router = useRouter();
+  const { user } = useUser();
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isDemo, setIsDemo] = useState(false);
@@ -249,7 +251,7 @@ export default function Dashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('list');
 
-  useEffect(() => { loadInitialData(); }, []);
+  useEffect(() => { loadInitialData(); }, [user?.name]);
 
   async function loadInitialData() {
     setLoading(true);
@@ -258,7 +260,11 @@ export default function Dashboard() {
     setLoading(false);
   }
 
-  const filteredProjects = projects.filter(p => {
+  const myProjects = user?.name
+    ? projects.filter(p => isProjectAssignedTo(p, user.name))
+    : projects;
+
+  const filteredProjects = myProjects.filter(p => {
     const matchesStatus = filterStatus === 'all' || p.status === filterStatus;
     const matchesSearch = !searchQuery ||
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -272,11 +278,11 @@ export default function Dashboard() {
     return (b.progress_percent || 0) - (a.progress_percent || 0);
   });
 
-  const totalProjects = projects.length;
-  const activeProjects = projects.filter(p => ['development', 'testing', 'planning'].includes(p.status)).length;
-  const completedProjects = projects.filter(p => p.status === 'done').length;
+  const totalProjects = myProjects.length;
+  const activeProjects = myProjects.filter(p => ['development', 'testing', 'planning'].includes(p.status)).length;
+  const completedProjects = myProjects.filter(p => p.status === 'done').length;
   const avgProgress = totalProjects > 0
-    ? Math.round(projects.reduce((s, p) => s + (p.progress_percent || 0), 0) / totalProjects)
+    ? Math.round(myProjects.reduce((s, p) => s + (p.progress_percent || 0), 0) / totalProjects)
     : 0;
 
   return (
@@ -341,10 +347,14 @@ export default function Dashboard() {
           <div className="empty-state">
             <div className="empty-state-icon">{viewMode === 'list' ? '📋' : '📊'}</div>
             <h2 className="empty-state-title">
-              {totalProjects === 0 ? 'プロジェクトがありません' : '一致するプロジェクトがありません'}
+              {totalProjects === 0
+                ? (user?.name ? '担当のプロジェクトがありません' : 'プロジェクトがありません')
+                : '一致するプロジェクトがありません'}
             </h2>
             <p className="empty-state-desc">
-              {totalProjects === 0 ? '最初のプロジェクトを作成して始めましょう' : '検索条件を変更してください'}
+              {totalProjects === 0
+                ? (user?.name ? '参加しているプロジェクトがまだ登録されていません' : '最初のプロジェクトを作成して始めましょう')
+                : '検索条件を変更してください'}
             </p>
             {totalProjects === 0 && (
               <Link href="/projects/new" className="btn btn-primary">＋ 新規プロジェクト</Link>

@@ -12,6 +12,7 @@ export default function NewProject() {
   const router = useRouter();
   const { user } = useUser();
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
   const [membersList, setMembersList] = useState([]);
   const [form, setForm] = useState({
     project_type: 'development',
@@ -78,13 +79,21 @@ export default function NewProject() {
     e.preventDefault();
     if (!form.name.trim()) return;
     setSaving(true);
+    setError(null);
+    const assignedTo = (form.assigned_to || '').trim() || user?.name || '';
     const payload = {
       ...form,
+      created_by: form.created_by || user?.name || '',
+      assigned_to: assignedTo,
       github_repo: isDevelopment ? form.github_repo : '',
     };
-    const { data, error } = await createProject(payload);
+    const { data, error: createError } = await createProject(payload);
     setSaving(false);
-    if (!error && data) router.push(`/projects/${data.id}`);
+    if (createError) {
+      setError(createError);
+      return;
+    }
+    if (data) router.push(`/projects/${data.id}`);
   }
 
   return (
@@ -96,6 +105,13 @@ export default function NewProject() {
           <h1 className="page-title">新規プロジェクト</h1>
           <p className="page-description">種別を選んでから基本情報を入力してください</p>
         </div>
+
+        {error && (
+          <div className="demo-banner" style={{ marginBottom: 'var(--sp-5)', color: 'var(--error)' }}>
+            <span>⚠</span>
+            <span>{error}</span>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit}>
           <div className="card" style={{ marginBottom: 'var(--sp-5)' }}>
@@ -182,8 +198,11 @@ export default function NewProject() {
               </select>
             </div>
 
-            {isDevelopment ? (
-              <div className="form-group">
+            <p className="form-help" style={{ marginTop: 'var(--sp-2)' }}>
+              作成後、「データ管理」タブに「ドキュメント」「資料」「メモ」フォルダが自動作成されます。メモ・ファイル・リンクを保存できます。
+            </p>
+            {isDevelopment && (
+              <div className="form-group" style={{ marginTop: 'var(--sp-4)' }}>
                 <label className="form-label">GitHubリポジトリ（任意）</label>
                 <input
                   type="text"
@@ -192,10 +211,6 @@ export default function NewProject() {
                 />
                 <p className="form-help">GitHubのリポジトリを owner/repo 形式で入力</p>
               </div>
-            ) : (
-              <p className="form-help" style={{ marginTop: 'var(--sp-2)' }}>
-                作成後、プロジェクト内に「ドキュメント」「資料」「メモ」フォルダが自動作成されます。メモ・ファイル・リンクを追加してデータを管理できます。
-              </p>
             )}
           </div>
 

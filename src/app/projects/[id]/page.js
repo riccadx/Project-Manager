@@ -65,7 +65,6 @@ export default function ProjectDetail({ params }) {
     if (!editing) return;
     const t = editForm.project_type || project?.project_type || 'development';
     if (t === 'general' && activeTab === 'github') setActiveTab('storage');
-    if (t === 'development' && activeTab === 'storage') setActiveTab('overview');
   }, [editing, editForm.project_type, project?.project_type, activeTab]);
 
   async function loadProject() {
@@ -171,17 +170,9 @@ export default function ProjectDetail({ params }) {
       project_type: projectType,
       github_repo: projectType === 'general' ? '' : (editForm.github_repo || ''),
     };
-    const wasGeneral = (project.project_type || 'development') === 'general';
     const { data, error } = await updateProject(id, payload);
     setSaving(false);
     if (!error && data) {
-      if (projectType === 'general' && !wasGeneral) {
-        await fetch(`/api/projects/${id}/storage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'seed' }),
-        });
-      }
       await createActivityLog({
         project_id: id,
         actor_name: user?.name || '',
@@ -193,7 +184,6 @@ export default function ProjectDetail({ params }) {
       setEditForm({ ...data });
       setEditing(false);
       if (projectType === 'general' && activeTab === 'github') setActiveTab('storage');
-      if (projectType === 'development' && activeTab === 'storage') setActiveTab('overview');
       showToast('プロジェクトを更新しました');
     } else {
       showToast('更新に失敗しました', 'error');
@@ -284,9 +274,8 @@ export default function ProjectDetail({ params }) {
     { key: 'overview', label: '概要', icon: '📋' },
     { key: 'tasks', label: 'タスク', icon: '✅' },
     { key: 'activity', label: '活動ログ', icon: '📜' },
-    ...(isDevelopment
-      ? [{ key: 'github', label: 'Git / GitHub', icon: '🔗' }]
-      : [{ key: 'storage', label: 'データ管理', icon: '📁' }]),
+    { key: 'storage', label: 'データ管理', icon: '📁' },
+    ...(isDevelopment ? [{ key: 'github', label: 'Git / GitHub', icon: '🔗' }] : []),
   ];
 
   const ACTION_LABELS = {
@@ -453,11 +442,9 @@ export default function ProjectDetail({ params }) {
                   <p className="form-help">GitHubのリポジトリをowner/repo形式で入力</p>
                 </div>
               )}
-              {!editIsDevelopment && (
-                <p className="form-help" style={{ marginTop: 'var(--sp-4)' }}>
-                  一般プロジェクトでは「データ管理」タブでフォルダ・メモ・ファイルを管理できます。
-                </p>
-              )}
+              <p className="form-help" style={{ marginTop: 'var(--sp-4)' }}>
+                「データ管理」タブでフォルダ・メモ・ファイル・リンクを保存できます。
+              </p>
             </>
           )}
         </div>
@@ -533,14 +520,14 @@ export default function ProjectDetail({ params }) {
             </div>
           )}
 
-          {/* ── データ管理タブ（一般プロジェクト） ── */}
+          {/* ── データ管理タブ ── */}
           {activeTab === 'storage' && (
             <div>
               <h3 className="detail-section-title">📁 データ管理</h3>
               <p style={{ fontSize: '13px', color: 'var(--text-3)', marginBottom: 'var(--sp-5)' }}>
                 フォルダを作成し、メモ・ファイル・リンクをプロジェクト内で整理できます。
               </p>
-              <ProjectStoragePanel projectId={id} user={user} />
+              <ProjectStoragePanel key={id} projectId={id} projectName={project.name} user={user} />
             </div>
           )}
 
