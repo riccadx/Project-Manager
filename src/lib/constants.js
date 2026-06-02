@@ -58,12 +58,21 @@ export function isTaskAssignedTo(task, userName) {
   return (task.assigned_to || '') === userName;
 }
 
-/** プロジェクトに指定ユーザーが参加しているか（リーダー・メンバー） */
-export function isProjectAssignedTo(project, userName) {
+/** プロジェクトに指定ユーザーが参加しているか（リーダー・メンバー）。管理者は常に true */
+export function isProjectAssignedTo(project, userName, isAdmin = false) {
   if (!userName) return true;
-  const members = (project.assigned_to || '').split(', ').filter(Boolean);
+  if (isAdmin) return true;
+  const members = (project.assigned_to || '').split(/,\s*/).filter(Boolean);
   if (members.length > 0) return members.includes(userName);
   return (project.created_by || '') === userName;
+}
+
+/** ログイン等：管理者を先頭、それ以外は五十音順 */
+export function sortMembersForDisplay(members) {
+  const byGojuon = (a, b) => a.name.localeCompare(b.name, 'ja');
+  const admins = members.filter(m => m.role === 'admin').sort(byGojuon);
+  const rest = members.filter(m => m.role !== 'admin').sort(byGojuon);
+  return [...admins, ...rest];
 }
 
 export function formatDate(dateString) {

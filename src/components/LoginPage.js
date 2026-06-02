@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useUser } from '@/lib/userContext';
 import { useTheme } from '@/lib/themeContext';
-import { PRESET_AVATARS } from '@/lib/constants';
+import { sortMembersForDisplay } from '@/lib/constants';
 
 export default function LoginPage() {
   const { login, members, needsSetup, setupAdmin } = useUser();
@@ -16,6 +16,11 @@ export default function LoginPage() {
   const [selectedMemberId, setSelectedMemberId] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+
+  const sortedMembers = useMemo(
+    () => sortMembersForDisplay(members),
+    [members]
+  );
 
   async function handleSetup(e) {
     e.preventDefault();
@@ -116,7 +121,7 @@ export default function LoginPage() {
                 required
               >
                 <option value="">-- 名前を選択 --</option>
-                {members.map(m => (
+                {sortedMembers.map(m => (
                   <option key={m.id} value={m.id}>
                     {m.avatar} {m.name}{m.role === 'admin' ? '（管理者）' : ''}
                   </option>

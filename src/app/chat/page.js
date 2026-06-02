@@ -24,9 +24,9 @@ export default function ChatPage() {
   const pollingRef = useRef(null);
 
   const visibleProjects = useMemo(() => {
-    if (isAdmin) return projects;
     if (!user?.name) return [];
-    return projects.filter(p => isProjectAssignedTo(p, user.name));
+    if (isAdmin) return projects;
+    return projects.filter(p => isProjectAssignedTo(p, user.name, false));
   }, [projects, user?.name, isAdmin]);
 
   const filteredProjects = useMemo(() => {
@@ -186,12 +186,11 @@ export default function ChatPage() {
               {projectSearch.trim() ? `${filteredProjects.length}/${visibleProjects.length}` : visibleProjects.length}
             </span>
           </div>
-          {!isAdmin && user?.name && (
-            <p className="chat-sidebar-filter-hint">担当プロジェクトのみ表示</p>
-          )}
-          {isAdmin && (
-            <p className="chat-sidebar-filter-hint">管理者：すべてのプロジェクト</p>
-          )}
+          {isAdmin ? (
+            <p className="chat-sidebar-filter-hint">管理者：すべてのプロジェクトのチャット</p>
+          ) : user?.name ? (
+            <p className="chat-sidebar-filter-hint">参加しているプロジェクトのみ表示</p>
+          ) : null}
           <div className="chat-sidebar-search">
             <input
               type="search"
@@ -204,7 +203,7 @@ export default function ChatPage() {
           <div className="chat-sidebar-list">
             {visibleProjects.length === 0 ? (
               <div className="chat-empty-state">
-                {isAdmin ? 'プロジェクトがありません' : '担当のプロジェクトがありません'}
+                {isAdmin ? 'プロジェクトがありません' : '参加しているプロジェクトがありません'}
               </div>
             ) : filteredProjects.length === 0 ? (
               <div className="chat-empty-state">検索に一致するプロジェクトがありません</div>

@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import AppLayout from '@/components/AppLayout';
 import { useUser } from '@/lib/userContext';
-import { PRESET_AVATARS } from '@/lib/constants';
+import { sortMembersForDisplay } from '@/lib/constants';
 
 export default function AdminPage() {
   const { user, isAdmin, members, addMember, removeMember } = useUser();
@@ -14,6 +14,11 @@ export default function AdminPage() {
   const [newRole, setNewRole] = useState('member');
   const [toast, setToast] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
+
+  const sortedMembers = useMemo(
+    () => sortMembersForDisplay(members),
+    [members]
+  );
 
   // Redirect non-admin users
   if (!isAdmin) {
@@ -126,7 +131,7 @@ export default function AdminPage() {
             登録メンバー（{members.length}名）
           </h2>
           <div className="admin-member-list">
-            {members.map(member => (
+            {sortedMembers.map(member => (
               <div key={member.id} className="admin-member-row">
                 <div className="admin-member-info">
                   <div className="admin-member-avatar">{member.avatar}</div>

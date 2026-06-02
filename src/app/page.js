@@ -243,7 +243,7 @@ function ProjectListTable({ sortedProjects, onRowClick }) {
 
 export default function Dashboard() {
   const router = useRouter();
-  const { user } = useUser();
+  const { user, isAdmin } = useUser();
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isDemo, setIsDemo] = useState(false);
@@ -261,7 +261,7 @@ export default function Dashboard() {
   }
 
   const myProjects = user?.name
-    ? projects.filter(p => isProjectAssignedTo(p, user.name))
+    ? projects.filter(p => isProjectAssignedTo(p, user.name, isAdmin))
     : projects;
 
   const filteredProjects = myProjects.filter(p => {

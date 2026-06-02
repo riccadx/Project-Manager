@@ -1,4 +1,5 @@
 import { turso } from '@/lib/turso';
+import { ensureAllProjectsIncludeAdmins } from '@/lib/adminProjects';
 import { NextResponse } from 'next/server';
 
 // GET /api/members — List all members
@@ -30,6 +31,10 @@ export async function POST(request) {
       sql: 'INSERT INTO members (id, name, avatar, role, created_at) VALUES (?, ?, ?, ?, ?)',
       args: [id, body.name, body.avatar || '👨‍💻', body.role || 'member', now],
     });
+
+    if ((body.role || 'member') === 'admin') {
+      await ensureAllProjectsIncludeAdmins();
+    }
 
     const result = await turso.execute({ sql: 'SELECT * FROM members WHERE id = ?', args: [id] });
     return NextResponse.json({ data: result.rows[0] });

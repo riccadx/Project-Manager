@@ -1,6 +1,11 @@
 import { turso } from '@/lib/turso';
 import { DEMO_PROJECTS } from '@/lib/constants';
 import { ensureProjectsSchema } from '@/lib/dbSchema';
+import {
+  ensureAllProjectsIncludeAdmins,
+  mergeAdminsIntoAssignedTo,
+  fetchAdminMemberNames,
+} from '@/lib/adminProjects';
 import { NextResponse } from 'next/server';
 
 // GET /api/projects — List all projects
@@ -11,6 +16,7 @@ export async function GET() {
 
   try {
     await ensureProjectsSchema();
+    await ensureAllProjectsIncludeAdmins();
     const result = await turso.execute(`
       SELECT 
         p.*,
@@ -63,6 +69,8 @@ export async function POST(request) {
 
     const projectType = body.project_type === 'general' ? 'general' : 'development';
     const githubRepo = projectType === 'general' ? '' : (body.github_repo || '');
+    const adminNames = await fetchAdminMemberNames();
+    const assignedTo = mergeAdminsIntoAssignedTo(body.assigned_to || '', adminNames);
 
     await turso.execute({
       sql: `INSERT INTO projects (id, name, description, status, progress_percent, difficulty, ai_tools, created_by, assigned_to, github_repo, project_type, architecture_overview, setup_guide, next_actions, created_at, updated_at)
@@ -76,7 +84,7 @@ export async function POST(request) {
         body.difficulty || 2,
         JSON.stringify(body.ai_tools || []),
         body.created_by || '',
-        body.assigned_to || '',
+        assignedTo,
         githubRepo,
         projectType,
         body.architecture_overview || '',

@@ -1,6 +1,11 @@
 import { turso } from '@/lib/turso';
 import { DEMO_PROJECTS } from '@/lib/constants';
 import { ensureProjectsSchema } from '@/lib/dbSchema';
+import {
+  ensureProjectIncludesAdmins,
+  mergeAdminsIntoAssignedTo,
+  fetchAdminMemberNames,
+} from '@/lib/adminProjects';
 import { NextResponse } from 'next/server';
 
 // GET /api/projects/[id] — Get single project
@@ -37,9 +42,11 @@ export async function GET(request, { params }) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
     const row = result.rows[0];
+    const assigned_to = await ensureProjectIncludesAdmins(id, row.assigned_to);
     return NextResponse.json({
       data: {
         ...row,
+        assigned_to,
         ai_tools: JSON.parse(row.ai_tools || '[]'),
         progress_percent: row.computed_progress !== null ? Number(row.computed_progress) : 0,
         difficulty: Number(row.difficulty),
@@ -77,11 +84,15 @@ export async function PUT(request, { params }) {
     const setClauses = [];
     const args = [];
 
+    const adminNames = await fetchAdminMemberNames();
+
     for (const field of fields) {
       if (body[field] !== undefined) {
         setClauses.push(`${field} = ?`);
         if (field === 'ai_tools') {
           args.push(JSON.stringify(body[field]));
+        } else if (field === 'assigned_to') {
+          args.push(mergeAdminsIntoAssignedTo(body[field], adminNames));
         } else {
           args.push(body[field]);
         }
@@ -96,6 +107,14 @@ export async function PUT(request, { params }) {
       sql: `UPDATE projects SET ${setClauses.join(', ')} WHERE id = ?`,
       args,
     });
+
+    const current = await turso.execute({
+      sql: 'SELECT assigned_to FROM projects WHERE id = ?',
+      args: [id],
+    });
+    if (current.rows.length > 0) {
+      await ensureProjectIncludesAdmins(id, current.rows[0].assigned_to);
+    }
 
     const result = await turso.execute({ sql: 'SELECT * FROM projects WHERE id = ?', args: [id] });
     if (result.rows.length === 0) {
