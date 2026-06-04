@@ -1,4 +1,5 @@
 import { turso } from '@/lib/turso';
+import { recordActivityLog } from '@/lib/activityLog';
 import { NextResponse } from 'next/server';
 
 // GET /api/handoff-notes?project_id=xxx — List handoff notes
@@ -52,20 +53,12 @@ export async function POST(request) {
       ],
     });
 
-    // Also record in activity log
-    const logId = `log-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    await turso.execute({
-      sql: `INSERT INTO activity_logs (id, project_id, actor_name, actor_avatar, action, details, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      args: [
-        logId,
-        body.project_id,
-        body.author_name || '',
-        body.author_avatar || '👨‍💻',
-        'handoff_created',
-        '引き継ぎノートを作成しました',
-        now,
-      ],
+    await recordActivityLog({
+      project_id: body.project_id,
+      actor_name: body.author_name || '',
+      actor_avatar: body.author_avatar,
+      action: 'handoff_created',
+      details: '引き継ぎノートを作成しました',
     });
 
     const result = await turso.execute({ sql: 'SELECT * FROM handoff_notes WHERE id = ?', args: [id] });

@@ -7,6 +7,8 @@ import AppLayout from '@/components/AppLayout';
 import { createProject, getMembers } from '@/lib/data';
 import { PROJECT_TYPES } from '@/lib/constants';
 import { useUser } from '@/lib/userContext';
+import MemberAvatar from '@/components/MemberAvatar';
+import { avatarSelectLabel } from '@/lib/avatarUtils';
 
 export default function NewProject() {
   const router = useRouter();
@@ -162,7 +164,7 @@ export default function NewProject() {
               >
                 <option value="">-- リーダーを選択 --</option>
                 {membersList.map(m => (
-                  <option key={m.id} value={m.name}>{m.avatar} {m.name}</option>
+                  <option key={m.id} value={m.name}>{avatarSelectLabel(m.avatar, m.name)}</option>
                 ))}
               </select>
             </div>
@@ -174,7 +176,8 @@ export default function NewProject() {
                   const m = membersList.find(member => member.name === name);
                   return (
                     <span key={name} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'var(--bg-raised)', color: 'var(--text-1)', padding: '4px 8px', borderRadius: 'var(--r-sm)', fontSize: '13px', border: '1px solid var(--border)' }}>
-                      {m ? m.avatar : '👤'} {name}
+                      <MemberAvatar avatar={m?.avatar || '👤'} alt="" size="xs" />
+                      {name}
                       <button type="button" onClick={() => toggleMember(name)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '16px', height: '16px', borderRadius: '50%', padding: 0 }}>
                         ✕
                       </button>
@@ -192,7 +195,7 @@ export default function NewProject() {
                 {membersList
                   .filter(m => !(form.assigned_to || '').split(', ').includes(m.name))
                   .map(m => (
-                    <option key={m.id} value={m.name}>{m.avatar} {m.name}</option>
+                    <option key={m.id} value={m.name}>{avatarSelectLabel(m.avatar, m.name)}</option>
                   ))
                 }
               </select>

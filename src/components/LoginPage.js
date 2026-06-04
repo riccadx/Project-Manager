@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react';
 import { useUser } from '@/lib/userContext';
 import { useTheme } from '@/lib/themeContext';
 import { sortMembersForDisplay } from '@/lib/constants';
+import { avatarSelectLabel } from '@/lib/avatarUtils';
 
 export default function LoginPage() {
   const { login, members, needsSetup, setupAdmin } = useUser();
@@ -123,7 +124,7 @@ export default function LoginPage() {
                 <option value="">-- 名前を選択 --</option>
                 {sortedMembers.map(m => (
                   <option key={m.id} value={m.id}>
-                    {m.avatar} {m.name}{m.role === 'admin' ? '（管理者）' : ''}
+                    {avatarSelectLabel(m.avatar, m.name)}{m.role === 'admin' ? '（管理者）' : ''}
                   </option>
                 ))}
               </select>

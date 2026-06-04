@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { getMembers, addMemberAPI, removeMemberAPI } from '@/lib/data';
+import { getMembers, addMemberAPI, removeMemberAPI, updateMemberAPI } from '@/lib/data';
 
 const UserContext = createContext(null);
 
@@ -157,6 +157,36 @@ export function UserProvider({ children }) {
     }
   }, [isDemo]);
 
+  const updateMyAvatar = useCallback(async (avatar) => {
+    if (!user?.id) return { error: 'ログインしてください' };
+    const nextAvatar = (avatar || '').trim() || '👨‍💻';
+
+    if (isDemo) {
+      setMembers(prev => {
+        const updated = prev.map(m =>
+          m.id === user.id ? { ...m, avatar: nextAvatar } : m
+        );
+        localStorage.setItem(MEMBERS_LOCAL_KEY, JSON.stringify(updated));
+        return updated;
+      });
+      const updatedUser = { ...user, avatar: nextAvatar };
+      localStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
+      setUser(updatedUser);
+      return { error: null };
+    }
+
+    const { data, error } = await updateMemberAPI(user.id, { avatar: nextAvatar });
+    if (error) return { error };
+
+    if (data) {
+      setMembers(prev => prev.map(m => (m.id === user.id ? data : m)));
+    }
+    const updatedUser = { ...user, avatar: data?.avatar || nextAvatar };
+    localStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
+    setUser(updatedUser);
+    return { error: null };
+  }, [user, isDemo]);
+
   const needsSetup = members.length === 0;
   const isAdmin = user?.role === 'admin';
 
@@ -164,7 +194,7 @@ export function UserProvider({ children }) {
     <UserContext.Provider value={{
       user, loading, login, logout, updateActivity,
       members, needsSetup, isAdmin, isDemo,
-      setupAdmin, addMember, removeMember,
+      setupAdmin, addMember, removeMember, updateMyAvatar,
     }}>
       {children}
     </UserContext.Provider>

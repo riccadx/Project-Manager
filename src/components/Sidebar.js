@@ -1,18 +1,23 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useUser } from '@/lib/userContext';
 import { useTheme } from '@/lib/themeContext';
+import ProfileAvatarModal from '@/components/ProfileAvatarModal';
+import MemberAvatar from '@/components/MemberAvatar';
 
 export default function Sidebar() {
   const pathname = usePathname();
   const { user, logout, isAdmin } = useUser();
   const { theme, toggleTheme } = useTheme();
+  const [showProfileModal, setShowProfileModal] = useState(false);
 
   const navItems = [
     { href: '/', icon: '📊', label: 'ダッシュボード' },
     { href: '/chat', icon: '💬', label: 'チャット' },
+    { href: '/memos', icon: '📝', label: 'メモ' },
     { href: '/projects/new', icon: '＋', label: '新規プロジェクト' },
   ];
 
@@ -55,18 +60,28 @@ export default function Sidebar() {
 
       {user && (
         <div className="sidebar-user">
-          <div className="sidebar-user-info">
-            <div className="sidebar-avatar">{user.avatar}</div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="sidebar-user-name">{user.name}</div>
-              <div className="sidebar-user-status">オンライン</div>
+          <button
+            type="button"
+            className="sidebar-user-info sidebar-user-info--clickable"
+            onClick={() => setShowProfileModal(true)}
+            title="プロフィールアイコンを編集"
+          >
+            <div className="sidebar-avatar-wrap sidebar-avatar--editable">
+              <MemberAvatar avatar={user.avatar} alt={user.name} size="sm" className="sidebar-member-avatar" />
+              <span className="sidebar-avatar-edit" aria-hidden>✎</span>
             </div>
-          </div>
+            <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+              <div className="sidebar-user-name">{user.name}</div>
+              <div className="sidebar-user-status">アイコンをタップして変更</div>
+            </div>
+          </button>
           <button onClick={logout} className="sidebar-logout">
             ログアウト
           </button>
         </div>
       )}
+
+      <ProfileAvatarModal open={showProfileModal} onClose={() => setShowProfileModal(false)} />
     </aside>
   );
 }

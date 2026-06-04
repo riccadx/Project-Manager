@@ -5,6 +5,7 @@ import AppLayout from '@/components/AppLayout';
 import { getProjects, getComments, createComment, markCommentsAsRead } from '@/lib/data';
 import { isProjectAssignedTo } from '@/lib/constants';
 import { useUser } from '@/lib/userContext';
+import MemberAvatar from '@/components/MemberAvatar';
 
 export default function ChatPage() {
   const { user, isAdmin } = useUser();
@@ -324,7 +325,7 @@ export default function ChatPage() {
                           <div className={`chat-message-row ${isMine ? 'mine' : 'theirs'}`}>
                             {!isMine && (
                               <div className="chat-avatar" style={{ visibility: showAvatar ? 'visible' : 'hidden' }}>
-                                {comment.author_avatar}
+                                <MemberAvatar avatar={comment.author_avatar} alt={comment.author_name} size="sm" />
                               </div>
                             )}
                             <div className="chat-bubble-group">

@@ -46,6 +46,43 @@ export async function POST(request) {
   }
 }
 
+// PUT /api/members — Update member (avatar など)
+export async function PUT(request) {
+  if (!turso) {
+    return NextResponse.json({ error: 'デモモードではAPI経由の更新できません' }, { status: 400 });
+  }
+
+  try {
+    const body = await request.json();
+    const { id, avatar } = body;
+
+    if (!id) {
+      return NextResponse.json({ error: 'id is required' }, { status: 400 });
+    }
+    if (!avatar || typeof avatar !== 'string') {
+      return NextResponse.json({ error: 'avatar is required' }, { status: 400 });
+    }
+
+    const existing = await turso.execute({
+      sql: 'SELECT id FROM members WHERE id = ?',
+      args: [id],
+    });
+    if (existing.rows.length === 0) {
+      return NextResponse.json({ error: 'メンバーが見つかりません' }, { status: 404 });
+    }
+
+    await turso.execute({
+      sql: 'UPDATE members SET avatar = ? WHERE id = ?',
+      args: [avatar.trim(), id],
+    });
+
+    const result = await turso.execute({ sql: 'SELECT * FROM members WHERE id = ?', args: [id] });
+    return NextResponse.json({ data: result.rows[0] });
+  } catch (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
 // DELETE /api/members — Remove a member
 export async function DELETE(request) {
   if (!turso) {

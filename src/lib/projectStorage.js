@@ -1,11 +1,19 @@
 import { turso } from '@/lib/turso';
-import { DEMO_PROJECT_FOLDERS, DEMO_PROJECT_ITEMS } from '@/lib/constants';
 
-let storageSchemaReady = false;
+/** デモモード用（Next.js でモジュール再読み込みしてもデータが消えにくいよう global に保持） */
+function getDemoFolders() {
+  if (!globalThis.__devsyncDemoFolders) globalThis.__devsyncDemoFolders = [];
+  return globalThis.__devsyncDemoFolders;
+}
+
+function getDemoItems() {
+  if (!globalThis.__devsyncDemoItems) globalThis.__devsyncDemoItems = [];
+  return globalThis.__devsyncDemoItems;
+}
 
 /** Turso 利用時に project_folders / project_items を用意する */
 export async function ensureProjectStorageTables() {
-  if (!turso || storageSchemaReady) return;
+  if (!turso) return;
   await turso.execute(`
     CREATE TABLE IF NOT EXISTS project_folders (
       id TEXT PRIMARY KEY,
@@ -33,37 +41,75 @@ export async function ensureProjectStorageTables() {
       updated_at TEXT DEFAULT (datetime('now'))
     )
   `);
-  storageSchemaReady = true;
+}
+
+function normalizeFolder(row) {
+  return {
+    ...row,
+    parent_id: row.parent_id ?? '',
+    sort_order: Number(row.sort_order ?? 0),
+  };
+}
+
+function normalizeItem(row) {
+  return {
+    ...row,
+    folder_id: row.folder_id ?? '',
+    file_size: Number(row.file_size ?? 0),
+  };
 }
 
 export function getDemoStorage(projectId) {
   return {
-    folders: DEMO_PROJECT_FOLDERS.filter(f => f.project_id === projectId),
-    items: DEMO_PROJECT_ITEMS.filter(i => i.project_id === projectId),
+    project_id: projectId,
+    folders: getDemoFolders()
+      .filter(f => f.project_id === projectId)
+      .map(normalizeFolder),
+    items: getDemoItems()
+      .filter(i => i.project_id === projectId)
+      .map(normalizeItem),
   };
 }
 
+export function pushDemoFolder(folder) {
+  getDemoFolders().push(normalizeFolder(folder));
+}
+
+export function pushDemoItem(item) {
+  getDemoItems().push(normalizeItem(item));
+}
+
 export function deleteDemoFolderRecursive(projectId, folderId) {
-  const folder = DEMO_PROJECT_FOLDERS.find(f => f.id === folderId && f.project_id === projectId);
+  const folders = getDemoFolders();
+  const items = getDemoItems();
+  const folder = folders.find(f => f.id === folderId && f.project_id === projectId);
   if (!folder) return;
-  const childFolders = DEMO_PROJECT_FOLDERS.filter(
+  const childFolders = folders.filter(
     f => f.parent_id === folderId && f.project_id === projectId
   );
   childFolders.forEach(cf => deleteDemoFolderRecursive(projectId, cf.id));
-  for (let i = DEMO_PROJECT_ITEMS.length - 1; i >= 0; i--) {
-    if (DEMO_PROJECT_ITEMS[i].project_id === projectId && DEMO_PROJECT_ITEMS[i].folder_id === folderId) {
-      DEMO_PROJECT_ITEMS.splice(i, 1);
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i].project_id === projectId && items[i].folder_id === folderId) {
+      items.splice(i, 1);
     }
   }
-  const fi = DEMO_PROJECT_FOLDERS.findIndex(f => f.id === folderId && f.project_id === projectId);
-  if (fi >= 0) DEMO_PROJECT_FOLDERS.splice(fi, 1);
+  const fi = folders.findIndex(f => f.id === folderId && f.project_id === projectId);
+  if (fi >= 0) folders.splice(fi, 1);
+}
+
+export function normalizeStorageRows(folders, items, projectId) {
+  return {
+    project_id: projectId,
+    folders: (folders || []).map(normalizeFolder),
+    items: (items || []).map(normalizeItem),
+  };
 }
 
 /** 親フォルダが同じプロジェクトに属するか（空文字はルート） */
 export async function assertFolderInProject(projectId, folderId) {
   if (!folderId) return true;
   if (!turso) {
-    return DEMO_PROJECT_FOLDERS.some(f => f.id === folderId && f.project_id === projectId);
+    return getDemoFolders().some(f => f.id === folderId && f.project_id === projectId);
   }
   const res = await turso.execute({
     sql: 'SELECT id FROM project_folders WHERE id = ? AND project_id = ?',

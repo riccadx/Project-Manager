@@ -96,6 +96,21 @@ async function main() {
   `);
   console.log('✅ activity_logs テーブルを作成しました');
 
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS memos (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      author_name TEXT NOT NULL,
+      author_avatar TEXT DEFAULT '👨‍💻',
+      title TEXT DEFAULT '',
+      content TEXT NOT NULL,
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    )
+  `);
+  console.log('✅ memos テーブルを作成しました');
+
   // Create tasks table
   await client.execute(`
     CREATE TABLE IF NOT EXISTS tasks (

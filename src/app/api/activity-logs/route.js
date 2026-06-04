@@ -1,4 +1,6 @@
 import { turso } from '@/lib/turso';
+import { DEMO_ACTIVITY_LOGS } from '@/lib/constants';
+import { ensureActivityLogsTable } from '@/lib/activityLogsSchema';
 import { NextResponse } from 'next/server';
 
 // GET /api/activity-logs?project_id=xxx — List activity logs
@@ -11,10 +13,15 @@ export async function GET(request) {
   }
 
   if (!turso) {
-    return NextResponse.json({ data: [], isDemo: true });
+    const data = DEMO_ACTIVITY_LOGS
+      .filter(l => l.project_id === projectId)
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      .slice(0, 50);
+    return NextResponse.json({ data, isDemo: true });
   }
 
   try {
+    await ensureActivityLogsTable();
     const result = await turso.execute({
       sql: 'SELECT * FROM activity_logs WHERE project_id = ? ORDER BY created_at DESC LIMIT 50',
       args: [projectId],
@@ -27,29 +34,16 @@ export async function GET(request) {
 
 // POST /api/activity-logs — Record an activity
 export async function POST(request) {
-  if (!turso) {
-    return NextResponse.json({ error: 'デモモードでは活動ログを記録できません' }, { status: 400 });
-  }
-
   try {
     const body = await request.json();
-    const id = `log-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const now = new Date().toISOString();
-
-    await turso.execute({
-      sql: `INSERT INTO activity_logs (id, project_id, actor_name, actor_avatar, action, details, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      args: [
-        id,
-        body.project_id,
-        body.actor_name || '',
-        body.actor_avatar || '👨‍💻',
-        body.action || 'update',
-        body.details || '',
-        now,
-      ],
+    const { recordActivityLog } = await import('@/lib/activityLog');
+    await recordActivityLog({
+      project_id: body.project_id,
+      actor_name: body.actor_name || '',
+      actor_avatar: body.actor_avatar,
+      action: body.action || 'update',
+      details: body.details || '',
     });
-
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });

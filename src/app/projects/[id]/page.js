@@ -5,9 +5,14 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AppLayout from '@/components/AppLayout';
 import ProjectStoragePanel from '@/components/ProjectStoragePanel';
+import TaskAssigneePicker from '@/components/TaskAssigneePicker';
+import TaskAssigneeBadges from '@/components/TaskAssigneeBadges';
 import { getProject, updateProject, deleteProject, getHandoffNotes, createHandoffNote, getActivityLogs, createActivityLog, getMembers, getTasks, createTask, updateTask, deleteTask, reorderTask } from '@/lib/data';
 import { getStatusInfo, formatDate, formatDateTime, PROJECT_STATUSES, PROJECT_TYPES, TASK_STATUSES, TASK_PRIORITIES, TASK_CATEGORIES, getTaskStatusInfo, getTaskPriorityInfo, getTaskCategoryInfo, isTaskAssignedTo, getProjectTypeInfo } from '@/lib/constants';
+import { sortTasksForDisplay, bumpTaskToBottomInList } from '@/lib/taskOrder';
 import { useUser } from '@/lib/userContext';
+import MemberAvatar from '@/components/MemberAvatar';
+import { avatarSelectLabel } from '@/lib/avatarUtils';
 
 export default function ProjectDetail({ params }) {
   const { id } = use(params);
@@ -47,7 +52,7 @@ export default function ProjectDetail({ params }) {
     category: 'general', assigned_to: '', due_date: '', tags: [],
   };
   const [taskForm, setTaskForm] = useState(emptyTaskForm);
-  const [taskAssigneeFilter, setTaskAssigneeFilter] = useState('mine');
+  const [taskAssigneeFilter, setTaskAssigneeFilter] = useState('all');
 
   const showOnlyMyTasks = taskAssigneeFilter === 'mine' && !!user?.name;
   const visibleProjectTasks = showOnlyMyTasks
@@ -89,6 +94,11 @@ export default function ProjectDetail({ params }) {
     setActivityLogs(data || []);
   }
 
+  /** タスク完了などで活動ログを更新したあと、表示中なら再取得 */
+  async function refreshActivityLogsAfterTaskChange() {
+    await loadActivityLogs();
+  }
+
   async function loadProjectTasks() {
     setTasksLoading(true);
     const { data } = await getTasks({ project_id: id });
@@ -122,7 +132,6 @@ export default function ProjectDetail({ params }) {
     if (activeTab === 'activity') loadActivityLogs();
     if (activeTab === 'tasks') loadProjectTasks();
   }, [activeTab, id]);
-
 
   function showToast(message, type = 'success') {
     setToast({ message, type });
@@ -271,15 +280,18 @@ export default function ProjectDetail({ params }) {
   const editIsDevelopment = (editForm.project_type || project.project_type || 'development') === 'development';
 
   const tabs = [
-    { key: 'overview', label: '概要', icon: '📋' },
     { key: 'tasks', label: 'タスク', icon: '✅' },
-    { key: 'activity', label: '活動ログ', icon: '📜' },
     { key: 'storage', label: 'データ管理', icon: '📁' },
+    { key: 'overview', label: '概要', icon: '📋' },
+    { key: 'activity', label: '活動ログ', icon: '📜' },
     ...(isDevelopment ? [{ key: 'github', label: 'Git / GitHub', icon: '🔗' }] : []),
   ];
 
   const ACTION_LABELS = {
     handoff_created: '📝 引き継ぎノートを作成',
+    memo_created: '📝 メモを記録',
+    task_completed: '✅ タスクを完了',
+    task_reopened: '↩️ タスクを未完了に戻した',
     project_updated: '✏️ プロジェクトを更新',
     status_changed: '🔄 ステータスを変更',
     push: '📤 プッシュ',
@@ -397,7 +409,7 @@ export default function ProjectDetail({ params }) {
                 >
                   <option value="">-- リーダーを選択 --</option>
                   {membersList.map(m => (
-                    <option key={m.id} value={m.name}>{m.avatar} {m.name}</option>
+                    <option key={m.id} value={m.name}>{avatarSelectLabel(m.avatar, m.name)}</option>
                   ))}
                 </select>
               </div>
@@ -408,7 +420,8 @@ export default function ProjectDetail({ params }) {
                     const m = membersList.find(member => member.name === name);
                     return (
                       <span key={name} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'var(--bg-raised)', color: 'var(--text-1)', padding: '4px 8px', borderRadius: 'var(--r-sm)', fontSize: '13px', border: '1px solid var(--border)' }}>
-                        {m ? m.avatar : '👤'} {name}
+                        <MemberAvatar avatar={m?.avatar || '👤'} alt="" size="xs" />
+                        {name}
                         <button type="button" onClick={() => toggleEditMember(name)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'center', width: '16px', height: '16px', borderRadius: '50%', padding: 0 }}>
                           ✕
                         </button>
@@ -426,7 +439,7 @@ export default function ProjectDetail({ params }) {
                   {membersList
                     .filter(m => !(editForm.assigned_to || '').split(', ').includes(m.name))
                     .map(m => (
-                      <option key={m.id} value={m.name}>{m.avatar} {m.name}</option>
+                      <option key={m.id} value={m.name}>{avatarSelectLabel(m.avatar, m.name)}</option>
                     ))
                   }
                 </select>
@@ -503,7 +516,10 @@ export default function ProjectDetail({ params }) {
                       <div className="activity-dot" />
                       <div className="activity-content">
                         <div className="activity-header">
-                          <span className="activity-actor">{log.actor_avatar} {log.actor_name}</span>
+                          <span className="activity-actor">
+                            <MemberAvatar avatar={log.actor_avatar} alt="" size="xs" />
+                            {log.actor_name}
+                          </span>
                           <span className="activity-time">{formatDateTime(log.created_at)}</span>
                         </div>
                         <div className="activity-action">
@@ -523,11 +539,7 @@ export default function ProjectDetail({ params }) {
           {/* ── データ管理タブ ── */}
           {activeTab === 'storage' && (
             <div>
-              <h3 className="detail-section-title">📁 データ管理</h3>
-              <p style={{ fontSize: '13px', color: 'var(--text-3)', marginBottom: 'var(--sp-5)' }}>
-                フォルダを作成し、メモ・ファイル・リンクをプロジェクト内で整理できます。
-              </p>
-              <ProjectStoragePanel key={id} projectId={id} projectName={project.name} user={user} />
+              <ProjectStoragePanel key={id} projectId={id} user={user} onToast={showToast} />
             </div>
           )}
 
@@ -646,8 +658,8 @@ export default function ProjectDetail({ params }) {
                       onChange={(e) => setTaskAssigneeFilter(e.target.value)}
                       style={{ fontSize: '12px', maxWidth: '140px' }}
                     >
-                      <option value="mine">自分のタスク</option>
                       <option value="all">すべて</option>
+                      <option value="mine">自分のタスク</option>
                     </select>
                   )}
                   <button className="btn btn-primary btn-sm" onClick={() => {
@@ -697,17 +709,15 @@ export default function ProjectDetail({ params }) {
                 </div>
               ) : (
                 <div className="task-ordered-list">
-                  {visibleProjectTasks
-                    .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
-                    .map((task, index) => {
+                  {sortTasksForDisplay(visibleProjectTasks).map((task, index) => {
                       const isDone = task.status === 'done';
                       return (
                         <div
                           key={task.id}
                           className={`task-ordered-item ${isDone ? 'task-done' : ''}`}
-                          draggable={!showOnlyMyTasks}
+                          draggable={!showOnlyMyTasks && !isDone}
                           onDragStart={(e) => {
-                            if (showOnlyMyTasks) return;
+                            if (showOnlyMyTasks || isDone) return;
                             dragItemRef.current = { task, index };
                             e.currentTarget.classList.add('dragging');
                           }}
@@ -717,14 +727,20 @@ export default function ProjectDetail({ params }) {
                           onDrop={async (e) => {
                             e.preventDefault();
                             e.currentTarget.classList.remove('task-drop-target');
-                            if (!dragItemRef.current) return;
-                            const fromIdx = dragItemRef.current.index;
-                            const toIdx = index;
-                            if (fromIdx === toIdx) return;
-                            const reordered = [...projectTasks].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
-                            const [moved] = reordered.splice(fromIdx, 1);
+                            if (!dragItemRef.current || isDone) return;
+                            const moved = dragItemRef.current.task;
+                            if (moved.status === 'done') return;
+                            const incomplete = sortTasksForDisplay(projectTasks).filter(t => t.status !== 'done');
+                            const fromIdx = incomplete.findIndex(t => t.id === moved.id);
+                            let toIdx = incomplete.findIndex(t => t.id === task.id);
+                            if (toIdx < 0) toIdx = incomplete.length - 1;
+                            if (fromIdx < 0 || fromIdx === toIdx) return;
+                            const reordered = [...incomplete];
+                            reordered.splice(fromIdx, 1);
                             reordered.splice(toIdx, 0, moved);
-                            const updated = reordered.map((t, i) => ({ ...t, sort_order: i }));
+                            const doneTasks = sortTasksForDisplay(projectTasks).filter(t => t.status === 'done');
+                            const merged = [...reordered, ...doneTasks];
+                            const updated = merged.map((t, i) => ({ ...t, sort_order: i }));
                             setProjectTasks(updated);
                             await reorderTask(moved.id, moved.status, toIdx);
                             dragItemRef.current = null;
@@ -741,8 +757,9 @@ export default function ProjectDetail({ params }) {
                             onClick={async (e) => {
                               e.stopPropagation();
                               const newStatus = isDone ? 'todo' : 'done';
-                              setProjectTasks(prev => prev.map(t => t.id === task.id ? { ...t, status: newStatus } : t));
-                              await updateTask(task.id, { status: newStatus });
+                              setProjectTasks(prev => sortTasksForDisplay(bumpTaskToBottomInList(prev, task.id, newStatus)));
+                              await updateTask(task.id, { status: newStatus }, user, { projectId: id });
+                              await refreshActivityLogsAfterTaskChange();
                             }}
                           >
                             {isDone && '✓'}
@@ -757,9 +774,12 @@ export default function ProjectDetail({ params }) {
                             <div className="task-ordered-title" style={{ textDecoration: isDone ? 'line-through' : 'none', opacity: isDone ? 0.5 : 1 }}>
                               {task.title}
                             </div>
+                            <div className="task-ordered-assignees">
+                              <TaskAssigneeBadges task={task} membersList={membersList} compact />
+                            </div>
                           </div>
 
-                          {!showOnlyMyTasks && (
+                          {!showOnlyMyTasks && !isDone && (
                             <div className="task-drag-handle" title="ドラッグで並べ替え">⠿</div>
                           )}
                         </div>
@@ -784,7 +804,11 @@ export default function ProjectDetail({ params }) {
                 if (!taskForm.title.trim()) return;
                 setSavingTask(true);
                 if (editingTaskItem) {
-                  await updateTask(editingTaskItem.id, taskForm);
+                  const prevStatus = editingTaskItem.status;
+                  await updateTask(editingTaskItem.id, { ...taskForm, project_id: id }, user, { projectId: id });
+                  if (taskForm.status !== prevStatus) {
+                    await refreshActivityLogsAfterTaskChange();
+                  }
                 } else {
                   await createTask({ ...taskForm, project_id: id });
                 }
@@ -799,6 +823,11 @@ export default function ProjectDetail({ params }) {
                     <label className="form-label">タスクの内容 *</label>
                     <input type="text" value={taskForm.title} onChange={(e) => setTaskForm(p => ({ ...p, title: e.target.value }))} required />
                   </div>
+                  <TaskAssigneePicker
+                    membersList={membersList}
+                    value={taskForm.assigned_to}
+                    onChange={(assigned_to) => setTaskForm(p => ({ ...p, assigned_to }))}
+                  />
                 </div>
                 <div className="task-modal-footer">
                   {editingTaskItem && (

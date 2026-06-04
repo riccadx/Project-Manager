@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import AppLayout from '@/components/AppLayout';
 import { useUser } from '@/lib/userContext';
 import { sortMembersForDisplay } from '@/lib/constants';
+import MemberAvatar from '@/components/MemberAvatar';
 
 export default function AdminPage() {
   const { user, isAdmin, members, addMember, removeMember } = useUser();
@@ -134,7 +135,7 @@ export default function AdminPage() {
             {sortedMembers.map(member => (
               <div key={member.id} className="admin-member-row">
                 <div className="admin-member-info">
-                  <div className="admin-member-avatar">{member.avatar}</div>
+                  <MemberAvatar avatar={member.avatar} alt={member.name} size="md" className="admin-member-avatar" />
                   <div>
                     <div className="admin-member-name">
                       {member.name}
@@ -175,7 +176,11 @@ export default function AdminPage() {
           <div className="confirm-dialog" onClick={(e) => e.stopPropagation()}>
             <h3>メンバーを削除</h3>
             <p>
-              <strong>{confirmDelete.avatar} {confirmDelete.name}</strong> を削除しますか？<br />
+              <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <MemberAvatar avatar={confirmDelete.avatar} alt="" size="xs" />
+                {confirmDelete.name}
+              </strong>{' '}
+              を削除しますか？<br />
               この操作は取り消せません。
             </p>
             <div className="confirm-actions">

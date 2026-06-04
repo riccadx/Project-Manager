@@ -99,16 +99,57 @@ export async function removeMemberAPI(id) {
   }
 }
 
+export async function updateMemberAPI(id, { avatar }) {
+  try {
+    const res = await fetch('/api/members', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, avatar }),
+      cache: 'no-store',
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      return { data: null, error: json.error || `更新に失敗しました (${res.status})` };
+    }
+    return { data: json.data || null, error: null };
+  } catch (error) {
+    return { data: null, error: error.message };
+  }
+}
+
 // ── Project storage (general projects) ──
+
+async function parseStorageResponse(res) {
+  let json = {};
+  try {
+    json = await res.json();
+  } catch {
+    json = { error: 'サーバーからの応答を読み取れませんでした' };
+  }
+  if (!res.ok) {
+    return {
+      data: null,
+      error: json.error || `リクエストに失敗しました (${res.status})`,
+      isDemo: json.isDemo || false,
+    };
+  }
+  return { data: json.data ?? null, error: null, isDemo: json.isDemo || false };
+}
 
 export async function getProjectStorage(projectId) {
   try {
-    const res = await fetch(`/api/projects/${projectId}/storage`);
-    const json = await res.json();
-    if (!res.ok) return { data: { folders: [], items: [] }, error: json.error, isDemo: false };
-    return { data: json.data || { folders: [], items: [] }, error: null, isDemo: json.isDemo || false };
+    const res = await fetch(`/api/projects/${projectId}/storage`, { cache: 'no-store' });
+    const parsed = await parseStorageResponse(res);
+    if (parsed.error) {
+      return { data: { folders: [], items: [], project_id: projectId }, ...parsed };
+    }
+    return {
+      data: parsed.data || { folders: [], items: [], project_id: projectId },
+      error: null,
+      isDemo: parsed.isDemo,
+    };
   } catch (error) {
-    return { data: { folders: [], items: [] }, error: error.message, isDemo: false };
+    return { data: { folders: [], items: [], project_id: projectId }, error: error.message, isDemo: false };
   }
 }
 
@@ -118,11 +159,11 @@ export async function createProjectFolder(projectId, { name, parent_id = '' }) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: 'folder', name, parent_id }),
+      cache: 'no-store',
     });
-    const json = await res.json();
-    return { data: json.data || null, error: json.error || null };
+    return parseStorageResponse(res);
   } catch (error) {
-    return { data: null, error: error.message };
+    return { data: null, error: error.message, isDemo: false };
   }
 }
 
@@ -132,11 +173,11 @@ export async function createProjectItem(projectId, item) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: 'item', ...item }),
+      cache: 'no-store',
     });
-    const json = await res.json();
-    return { data: json.data || null, error: json.error || null };
+    return parseStorageResponse(res);
   } catch (error) {
-    return { data: null, error: error.message };
+    return { data: null, error: error.message, isDemo: false };
   }
 }
 
@@ -146,11 +187,11 @@ export async function updateProjectStorage(projectId, payload) {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      cache: 'no-store',
     });
-    const json = await res.json();
-    return { data: json.data || null, error: json.error || null };
+    return parseStorageResponse(res);
   } catch (error) {
-    return { data: null, error: error.message };
+    return { data: null, error: error.message, isDemo: false };
   }
 }
 
@@ -158,9 +199,10 @@ export async function deleteProjectStorage(projectId, kind, id) {
   try {
     const res = await fetch(`/api/projects/${projectId}/storage?kind=${kind}&id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
+      cache: 'no-store',
     });
-    const json = await res.json();
-    return { error: json.error || null };
+    const parsed = await parseStorageResponse(res);
+    return { error: parsed.error };
   } catch (error) {
     return { error: error.message };
   }
@@ -188,6 +230,33 @@ export async function createHandoffNote(note) {
     const json = await res.json();
     if (!res.ok) return { data: null, error: json.error };
     return { data: json.data, error: null };
+  } catch (error) {
+    return { data: null, error: error.message };
+  }
+}
+
+// ── Memos ──
+
+export async function getMemos(projectId) {
+  try {
+    const res = await fetch(`/api/memos?project_id=${encodeURIComponent(projectId)}`);
+    const json = await res.json();
+    return { data: json.data || [], error: json.error || null, isDemo: json.isDemo || false };
+  } catch (error) {
+    return { data: [], error: error.message, isDemo: false };
+  }
+}
+
+export async function createMemo(memo) {
+  try {
+    const res = await fetch('/api/memos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(memo),
+    });
+    const json = await res.json();
+    if (!res.ok) return { data: null, error: json.error || 'メモの保存に失敗しました' };
+    return { data: json.data || null, error: null, isDemo: json.isDemo || false };
   } catch (error) {
     return { data: null, error: error.message };
   }
@@ -327,12 +396,22 @@ export async function createTask(task) {
   }
 }
 
-export async function updateTask(id, updates) {
+function withActor(body, actor, options = {}) {
+  let payload = actor?.name
+    ? { ...body, actor_name: actor.name, actor_avatar: actor.avatar || '👨‍💻' }
+    : body;
+  if (options.projectId) {
+    payload = { ...payload, log_project_id: options.projectId };
+  }
+  return payload;
+}
+
+export async function updateTask(id, updates, actor, options) {
   try {
     const res = await fetch(`/api/tasks/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
+      body: JSON.stringify(withActor(updates, actor, options)),
     });
     const json = await res.json();
     return { data: json.data || null, error: json.error || null };
@@ -351,12 +430,12 @@ export async function deleteTask(id) {
   }
 }
 
-export async function reorderTask(taskId, newStatus, newSortOrder) {
+export async function reorderTask(taskId, newStatus, newSortOrder, actor, options) {
   try {
     const res = await fetch('/api/tasks/reorder', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ taskId, newStatus, newSortOrder }),
+      body: JSON.stringify(withActor({ taskId, newStatus, newSortOrder }, actor, options)),
     });
     const json = await res.json();
     return { error: json.error || null };

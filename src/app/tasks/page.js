@@ -4,6 +4,9 @@ import { useState, useEffect, useRef } from 'react';
 import AppLayout from '@/components/AppLayout';
 import { getTasks, createTask, updateTask, deleteTask, reorderTask, getMembers, getProjects } from '@/lib/data';
 import { TASK_STATUSES, TASK_PRIORITIES, TASK_CATEGORIES, getTaskStatusInfo, getTaskPriorityInfo, getTaskCategoryInfo, isTaskAssignedTo } from '@/lib/constants';
+import { sortTasksForDisplay, nextSortOrderAtBottom } from '@/lib/taskOrder';
+import TaskAssigneePicker from '@/components/TaskAssigneePicker';
+import TaskAssigneeBadges from '@/components/TaskAssigneeBadges';
 import { useUser } from '@/lib/userContext';
 
 export default function TasksPage() {
@@ -19,7 +22,7 @@ export default function TasksPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterPriority, setFilterPriority] = useState('all');
-  const [filterAssignee, setFilterAssignee] = useState('mine');
+  const [filterAssignee, setFilterAssignee] = useState('all');
   const [saving, setSaving] = useState(false);
   const dragItem = useRef(null);
 
@@ -81,7 +84,7 @@ export default function TasksPage() {
     if (!form.title.trim()) return;
     setSaving(true);
     if (editingTask) {
-      const { data, error } = await updateTask(editingTask.id, form);
+      const { data, error } = await updateTask(editingTask.id, form, user);
       if (!error) { showToast('タスクを更新しました'); }
     } else {
       const { data, error } = await createTask(form);
@@ -123,9 +126,13 @@ export default function TasksPage() {
     e.currentTarget.classList.remove('drag-over');
     if (!dragItem.current || dragItem.current.status === newStatus) return;
     const task = dragItem.current;
-    // Optimistic update
-    setTasks(prev => prev.map(t => t.id === task.id ? { ...t, status: newStatus } : t));
-    await reorderTask(task.id, newStatus, 0);
+    const sortOrder = newStatus === 'done'
+      ? nextSortOrderAtBottom(tasks, task.project_id || undefined)
+      : 0;
+    setTasks(prev => sortTasksForDisplay(
+      prev.map(t => (t.id === task.id ? { ...t, status: newStatus, sort_order: sortOrder } : t))
+    ));
+    await reorderTask(task.id, newStatus, sortOrder, user);
     dragItem.current = null;
   }
 
@@ -151,13 +158,15 @@ export default function TasksPage() {
           <span className="category-tag">{cat.icon} {cat.label}</span>
         </div>
         <div className="kanban-card-title">{task.title}</div>
+        <div className="kanban-card-assignees">
+          <TaskAssigneeBadges task={task} membersList={membersList} compact />
+        </div>
         <div className="kanban-card-footer">
           {task.due_date && (
             <span style={{ color: overdue ? 'var(--error)' : 'inherit' }}>
               📅 {new Date(task.due_date).toLocaleDateString('ja-JP', { month: 'short', day: 'numeric' })}
             </span>
           )}
-          {task.assigned_to && <span>👤 {task.assigned_to}</span>}
           {task.project_id && <span>📊</span>}
         </div>
       </div>
@@ -216,8 +225,8 @@ export default function TasksPage() {
           </select>
           {user?.name && (
             <select value={filterAssignee} onChange={(e) => setFilterAssignee(e.target.value)}>
-              <option value="mine">自分のタスク</option>
               <option value="all">すべて</option>
+              <option value="mine">自分のタスク</option>
             </select>
           )}
         </div>
@@ -229,7 +238,9 @@ export default function TasksPage() {
           /* ── Kanban View ── */
           <div className="kanban-board">
             {TASK_STATUSES.map(status => {
-              const columnTasks = filtered.filter(t => t.status === status.value);
+              const columnTasks = sortTasksForDisplay(
+                filtered.filter(t => t.status === status.value)
+              );
               return (
                 <div key={status.value} className="kanban-column">
                   <div className="kanban-column-header">
@@ -281,7 +292,7 @@ export default function TasksPage() {
                   <tr><td colSpan={6} style={{ textAlign: 'center', padding: 'var(--sp-6)', color: 'var(--text-3)' }}>
                     {showOnlyMine ? '担当のタスクがありません' : 'タスクがありません'}
                   </td></tr>
-                ) : filtered.map(task => {
+                ) : sortTasksForDisplay(filtered).map(task => {
                   const si = getTaskStatusInfo(task.status);
                   const pri = getTaskPriorityInfo(task.priority);
                   const cat = getTaskCategoryInfo(task.category);
@@ -292,7 +303,11 @@ export default function TasksPage() {
                       <td><span className={`status-badge ${si.className}`}>{si.label}</span></td>
                       <td><span className={`priority-badge priority-${task.priority}`}>{pri.icon} {pri.label}</span></td>
                       <td><span className="category-tag">{cat.icon} {cat.label}</span></td>
-                      <td>{task.assigned_to || '—'}</td>
+                      <td>
+                        <div className="task-list-assignees">
+                          <TaskAssigneeBadges task={task} membersList={membersList} compact />
+                        </div>
+                      </td>
                       <td style={{ color: overdue ? 'var(--error)' : 'var(--text-2)' }}>
                         {task.due_date ? new Date(task.due_date).toLocaleDateString('ja-JP', { month: 'short', day: 'numeric' }) : '—'}
                       </td>
@@ -348,14 +363,12 @@ export default function TasksPage() {
                       <input type="date" value={form.due_date} onChange={(e) => setForm(p => ({ ...p, due_date: e.target.value }))} />
                     </div>
                   </div>
+                  <TaskAssigneePicker
+                    membersList={membersList}
+                    value={form.assigned_to}
+                    onChange={(assigned_to) => setForm(p => ({ ...p, assigned_to }))}
+                  />
                   <div className="form-row">
-                    <div className="form-group">
-                      <label className="form-label">担当者</label>
-                      <select value={form.assigned_to} onChange={(e) => setForm(p => ({ ...p, assigned_to: e.target.value }))}>
-                        <option value="">-- 未設定 --</option>
-                        {membersList.map(m => <option key={m.id} value={m.name}>{m.avatar} {m.name}</option>)}
-                      </select>
-                    </div>
                     <div className="form-group">
                       <label className="form-label">プロジェクト紐付け</label>
                       <select value={form.project_id} onChange={(e) => setForm(p => ({ ...p, project_id: e.target.value }))}>

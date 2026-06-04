@@ -52,10 +52,36 @@ export function getStatusInfo(status) {
   return PROJECT_STATUSES.find(s => s.value === status) || PROJECT_STATUSES[0];
 }
 
-/** タスクが指定ユーザーに割り当てられているか */
+/** 担当者リスト（カンマ区切り）を配列に */
+export function parseAssigneeList(assigned_to) {
+  return (assigned_to || '').split(/,\s*/).filter(Boolean);
+}
+
+export function joinAssigneeList(names) {
+  return names.filter(Boolean).join(', ');
+}
+
+/** タスクが指定ユーザーに割り当てられているか（担当が未設定なら作成者） */
 export function isTaskAssignedTo(task, userName) {
   if (!userName) return true;
-  return (task.assigned_to || '') === userName;
+  const assignees = parseAssigneeList(task.assigned_to);
+  if (assignees.length > 0) return assignees.includes(userName);
+  return (task.created_by || '') === userName;
+}
+
+/** 表示用の担当者名（assigned_to が空なら created_by） */
+export function getTaskAssigneeNames(task) {
+  const list = parseAssigneeList(task?.assigned_to);
+  if (list.length > 0) return list;
+  if (task?.created_by) return [task.created_by];
+  return [];
+}
+
+export function formatTaskAssignees(assigned_to, createdBy) {
+  const list = parseAssigneeList(assigned_to);
+  const names = list.length > 0 ? list : (createdBy ? [createdBy] : []);
+  if (names.length === 0) return '';
+  return names.length > 1 ? `👥 ${names.join(', ')}` : `👤 ${names[0]}`;
 }
 
 /** プロジェクトに指定ユーザーが参加しているか（リーダー・メンバー）。管理者は常に true */
@@ -100,6 +126,8 @@ export function formatDateTime(dateString) {
 // Demo data for when Turso is not configured
 export const DEMO_PROJECT_FOLDERS = [];
 export const DEMO_PROJECT_ITEMS = [];
+export const DEMO_ACTIVITY_LOGS = [];
+export const DEMO_MEMOS = [];
 
 export const DEMO_PROJECTS = [
   {

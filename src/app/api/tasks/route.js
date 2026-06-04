@@ -38,7 +38,7 @@ export async function GET(request) {
     if (conditions.length > 0) {
       sql += ' WHERE ' + conditions.join(' AND ');
     }
-    sql += ' ORDER BY sort_order ASC, updated_at DESC';
+    sql += ` ORDER BY CASE WHEN status = 'done' THEN 1 ELSE 0 END ASC, sort_order ASC, updated_at DESC`;
 
     const result = await turso.execute({ sql, args });
     const tasks = result.rows.map(row => ({
