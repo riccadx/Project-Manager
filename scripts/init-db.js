@@ -181,6 +181,18 @@ async function main() {
   `);
   console.log('✅ project_items テーブルを作成しました');
 
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS uploaded_files (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      mime_type TEXT DEFAULT '',
+      file_size INTEGER DEFAULT 0,
+      data BLOB NOT NULL,
+      created_at TEXT DEFAULT (datetime('now'))
+    )
+  `);
+  console.log('✅ uploaded_files テーブルを作成しました');
+
   // Add new columns for comments if they don't exist
   const newCommentCols = [
     { name: 'attachments', type: "TEXT DEFAULT '[]'" },

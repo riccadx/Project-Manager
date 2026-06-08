@@ -5,10 +5,12 @@ import AppLayout from '@/components/AppLayout';
 import { getProjects, getComments, createComment, markCommentsAsRead } from '@/lib/data';
 import { isProjectAssignedTo } from '@/lib/constants';
 import { useUser } from '@/lib/userContext';
+import { useChatNotifications } from '@/lib/chatNotificationContext';
 import MemberAvatar from '@/components/MemberAvatar';
 
 export default function ChatPage() {
   const { user, isAdmin } = useUser();
+  const { enabled: notificationsEnabled, toggle: toggleNotifications } = useChatNotifications();
   const [projects, setProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState(null);
   const [comments, setComments] = useState([]);
@@ -192,6 +194,22 @@ export default function ChatPage() {
           ) : user?.name ? (
             <p className="chat-sidebar-filter-hint">参加しているプロジェクトのみ表示</p>
           ) : null}
+          {user && (
+            <div className="chat-notify-bar">
+              <button
+                type="button"
+                className={`chat-notify-toggle ${notificationsEnabled ? 'is-on' : ''}`}
+                onClick={toggleNotifications}
+                aria-pressed={notificationsEnabled}
+              >
+                <span aria-hidden>{notificationsEnabled ? '🔔' : '🔕'}</span>
+                <span>{notificationsEnabled ? '通知オン' : '通知オフ'}</span>
+              </button>
+              <span className="chat-notify-hint">
+                {notificationsEnabled ? '新着メッセージで音が鳴ります' : '音による通知はオフです'}
+              </span>
+            </div>
+          )}
           <div className="chat-sidebar-search">
             <input
               type="search"

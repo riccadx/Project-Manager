@@ -1712,53 +1712,6 @@ select {
   gap: var(--sp-2);
 }
 
-/* ── Chart Area ── */
-.chart-container {
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: var(--sp-5);
-  margin-bottom: var(--sp-5);
-}
-
-.chart-goal-line {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-4);
-}
-
-.chart-goal-text {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--st-done);
-  letter-spacing: 2px;
-  text-transform: uppercase;
-}
-
-/* ── Legend ── */
-.legend {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  flex-wrap: wrap;
-  font-size: 11px;
-  color: var(--text-3);
-}
-
-.legend-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.legend-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  flex-shrink: 0;
-}
-
 /* ── Login ── */
 .login-page {
   min-height: 100vh;
@@ -3077,6 +3030,47 @@ select {
   font-size: 11px;
   color: var(--text-3);
   flex-shrink: 0;
+}
+
+.chat-notify-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-4) var(--sp-3);
+  flex-shrink: 0;
+}
+
+.chat-notify-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 6px 12px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.chat-notify-toggle:hover {
+  border-color: var(--border-hover);
+  color: var(--text-1);
+}
+
+.chat-notify-toggle.is-on {
+  background: var(--primary-subtle);
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.chat-notify-hint {
+  font-size: 10px;
+  color: var(--text-3);
+  line-height: 1.4;
 }
 
 .chat-sidebar-search {
