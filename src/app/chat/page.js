@@ -3,14 +3,26 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import AppLayout from '@/components/AppLayout';
 import { getProjects, getComments, createComment, markCommentsAsRead } from '@/lib/data';
-import { isProjectAssignedTo } from '@/lib/constants';
+import {
+  isProjectAssignedTo,
+  formatChatMessageTime,
+  formatChatDateDivider,
+  isSameJstDay,
+} from '@/lib/constants';
 import { useUser } from '@/lib/userContext';
-import { useChatNotifications } from '@/lib/chatNotificationContext';
+import { useLocale } from '@/lib/localeContext';
 import MemberAvatar from '@/components/MemberAvatar';
+
+function chatProjectStatusLabel(status, t) {
+  if (status === 'active') return `🟢 ${t('chat.status.active')}`;
+  if (status === 'planning') return `📋 ${t('chat.status.planning')}`;
+  if (status === 'completed') return `✅ ${t('chat.status.completed')}`;
+  return `⏸ ${t('chat.status.hold')}`;
+}
 
 export default function ChatPage() {
   const { user, isAdmin } = useUser();
-  const { enabled: notificationsEnabled, toggle: toggleNotifications } = useChatNotifications();
+  const { t, locale } = useLocale();
   const [projects, setProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState(null);
   const [comments, setComments] = useState([]);
@@ -164,18 +176,6 @@ export default function ChatPage() {
     inputRef.current?.focus();
   }
 
-  // Format relative time
-  function relativeTime(dt) {
-    if (!dt) return '';
-    const diff = Date.now() - new Date(dt).getTime();
-    const m = Math.floor(diff / 60000);
-    if (m < 1) return 'さっき';
-    if (m < 60) return `${m}分前`;
-    const h = Math.floor(m / 60);
-    if (h < 24) return `${h}時間前`;
-    return new Date(dt).toLocaleDateString('ja-JP', { month: 'short', day: 'numeric' });
-  }
-
   return (
     <AppLayout>
       <div className="chat-page">
@@ -184,48 +184,32 @@ export default function ChatPage() {
         {/* Left Panel — Project List */}
         <div className="chat-sidebar">
           <div className="chat-sidebar-header">
-            <h2 className="chat-sidebar-title">💬 チャット</h2>
+            <h2 className="chat-sidebar-title">💬 {t('chat.title')}</h2>
             <span className="chat-sidebar-count">
               {projectSearch.trim() ? `${filteredProjects.length}/${visibleProjects.length}` : visibleProjects.length}
             </span>
           </div>
           {isAdmin ? (
-            <p className="chat-sidebar-filter-hint">管理者：すべてのプロジェクトのチャット</p>
+            <p className="chat-sidebar-filter-hint">{t('chat.adminHint')}</p>
           ) : user?.name ? (
-            <p className="chat-sidebar-filter-hint">参加しているプロジェクトのみ表示</p>
+            <p className="chat-sidebar-filter-hint">{t('chat.memberHint')}</p>
           ) : null}
-          {user && (
-            <div className="chat-notify-bar">
-              <button
-                type="button"
-                className={`chat-notify-toggle ${notificationsEnabled ? 'is-on' : ''}`}
-                onClick={toggleNotifications}
-                aria-pressed={notificationsEnabled}
-              >
-                <span aria-hidden>{notificationsEnabled ? '🔔' : '🔕'}</span>
-                <span>{notificationsEnabled ? '通知オン' : '通知オフ'}</span>
-              </button>
-              <span className="chat-notify-hint">
-                {notificationsEnabled ? '新着メッセージで音が鳴ります' : '音による通知はオフです'}
-              </span>
-            </div>
-          )}
           <div className="chat-sidebar-search">
             <input
               type="search"
               className="chat-search-input"
               value={projectSearch}
               onChange={(e) => setProjectSearch(e.target.value)}
-              aria-label="プロジェクトを検索"
+              aria-label={t('chat.searchProjects')}
             />
           </div>
           <div className="chat-sidebar-list">
             {visibleProjects.length === 0 ? (
               <div className="chat-empty-state">
-                {isAdmin ? 'プロジェクトがありません' : '参加しているプロジェクトがありません'}
+                {isAdmin ? t('chat.noProjects') : t('chat.noJoinedProjects')}
               </div>
             ) : filteredProjects.length === 0 ? (
-              <div className="chat-empty-state">検索に一致するプロジェクトがありません</div>
+              <div className="chat-empty-state">{t('chat.noSearchProjects')}</div>
             ) : (
               filteredProjects.map(project => (
                 <button
@@ -240,12 +224,10 @@ export default function ChatPage() {
                     <div className="chat-project-name">{project.name}</div>
                     <div className="chat-project-preview" style={{ display: 'flex', gap: 'var(--sp-2)', marginTop: '4px' }}>
                       <span style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '2px 6px', fontSize: '10px' }}>
-                        {project.status === 'active' ? '🟢 進行中' :
-                         project.status === 'planning' ? '📋 計画中' :
-                         project.status === 'completed' ? '✅ 完了' : '⏸ 一時中止'}
+                        {chatProjectStatusLabel(project.status, t)}
                       </span>
                       <span style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '2px 6px', fontSize: '10px' }}>
-                        {project.assigned_to ? `👥 ${project.assigned_to}` : '未定'}
+                        {project.assigned_to ? `👥 ${project.assigned_to}` : t('chat.unassigned')}
                       </span>
                     </div>
                   </div>
@@ -260,8 +242,8 @@ export default function ChatPage() {
           {!selectedProject ? (
             <div className="chat-welcome">
               <div className="chat-welcome-icon">💬</div>
-              <h3>プロジェクトを選択してください</h3>
-              <p>左のリストからチャットしたいプロジェクトを選んでください</p>
+              <h3>{t('chat.selectProject')}</h3>
+              <p>{t('chat.selectProjectDesc')}</p>
             </div>
           ) : (
             <>
@@ -273,7 +255,7 @@ export default function ChatPage() {
                 <div>
                   <div className="chat-header-name">{selectedProject.name}</div>
                   <div className="chat-header-meta">
-                    {selectedProject.assigned_to ? `担当: ${selectedProject.assigned_to}` : '担当者未設定'}
+                    {selectedProject.assigned_to ? `${t('chat.assignee')}: ${selectedProject.assigned_to}` : t('chat.assigneeUnset')}
                   </div>
                 </div>
                 <a
@@ -281,7 +263,7 @@ export default function ChatPage() {
                   className="btn btn-secondary btn-sm"
                   style={{ marginLeft: 'auto' }}
                 >
-                  📋 詳細を見る
+                  📋 {t('chat.viewDetail')}
                 </a>
               </div>
 
@@ -291,11 +273,13 @@ export default function ChatPage() {
                   className="chat-search-input"
                   value={messageSearch}
                   onChange={(e) => setMessageSearch(e.target.value)}
-                  aria-label="メッセージを検索"
+                  aria-label={t('chat.searchMessages')}
                 />
                 {messageSearch.trim() && (
                   <span className="chat-search-result-count">
-                    {displayedComments.length} 件
+                    {locale === 'en'
+                      ? `${displayedComments.length} results`
+                      : `${displayedComments.length} ${t('chat.results')}`}
                   </span>
                 )}
               </div>
@@ -307,12 +291,12 @@ export default function ChatPage() {
                 ) : comments.length === 0 ? (
                   <div className="chat-messages-empty">
                     <div style={{ fontSize: '32px', opacity: 0.3 }}>💬</div>
-                    <p>まだメッセージがありません</p>
-                    <p style={{ fontSize: '12px', marginTop: '4px', color: 'var(--text-3)' }}>最初のメッセージを送ってみましょう！</p>
+                    <p>{t('chat.noMessages')}</p>
+                    <p style={{ fontSize: '12px', marginTop: '4px', color: 'var(--text-3)' }}>{t('chat.noMessagesDesc')}</p>
                   </div>
                 ) : displayedComments.length === 0 ? (
                   <div className="chat-messages-empty">
-                    <p>検索に一致するメッセージがありません</p>
+                    <p>{t('chat.noSearchMessages')}</p>
                   </div>
                 ) : (
                   <>
@@ -320,7 +304,7 @@ export default function ChatPage() {
                       const isMine = comment.author_name === user?.name;
                       const prevComment = idx > 0 ? displayedComments[idx - 1] : null;
                       const showDate = !prevComment ||
-                        new Date(comment.created_at).toDateString() !== new Date(prevComment.created_at).toDateString();
+                        !isSameJstDay(comment.created_at, prevComment.created_at);
                       const showAvatar = !isMine && (
                         !prevComment || prevComment.author_name !== comment.author_name
                       );
@@ -337,7 +321,7 @@ export default function ChatPage() {
                         <div key={comment.id}>
                           {showDate && (
                             <div className="chat-date-divider">
-                              <span>{new Date(comment.created_at).toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' })}</span>
+                              <span>{formatChatDateDivider(comment.created_at, locale)}</span>
                             </div>
                           )}
                           <div className={`chat-message-row ${isMine ? 'mine' : 'theirs'}`}>
@@ -368,8 +352,8 @@ export default function ChatPage() {
                                   ))}
                                 </div>
                                 <div className="chat-time" style={{ display: 'flex', flexDirection: 'column', alignItems: isMine ? 'flex-end' : 'flex-start', justifyContent: 'flex-end', gap: '2px' }}>
-                                  {isMine && readCount > 0 && <span style={{ color: 'var(--primary)', fontSize: '10px', lineHeight: '1' }}>既読 {readCount}</span>}
-                                  <span>{relativeTime(comment.created_at)}</span>
+                                  {isMine && readCount > 0 && <span style={{ color: 'var(--primary)', fontSize: '10px', lineHeight: '1' }}>{t('chat.readCount')} {readCount}</span>}
+                                  <span>{formatChatMessageTime(comment.created_at, locale)}</span>
                                 </div>
                               </div>
                             </div>
@@ -406,7 +390,7 @@ export default function ChatPage() {
                   onClick={() => fileInputRef.current?.click()}
                   style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '20px', padding: '0 8px', marginRight: '4px', opacity: (sending || !user) ? 0.5 : 1 }}
                   disabled={sending || !user}
-                  title="ファイルを添付"
+                  title={t('chat.attachFile')}
                 >
                   📎
                 </button>
@@ -449,7 +433,7 @@ export default function ChatPage() {
               </form>
               {!user && (
                 <p style={{ fontSize: '11px', color: 'var(--text-3)', textAlign: 'center', padding: '4px' }}>
-                  ログインするとメッセージを送れます
+                  {t('chat.loginToSend')}
                 </p>
               )}
             </>

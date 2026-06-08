@@ -101,10 +101,13 @@ export function sortMembersForDisplay(members) {
   return [...admins, ...rest];
 }
 
+export const JST_TIMEZONE = 'Asia/Tokyo';
+
 export function formatDate(dateString) {
   if (!dateString) return '';
   const date = new Date(dateString);
   return date.toLocaleDateString('ja-JP', {
+    timeZone: JST_TIMEZONE,
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -114,13 +117,69 @@ export function formatDate(dateString) {
 export function formatDateTime(dateString) {
   if (!dateString) return '';
   const date = new Date(dateString);
-  return date.toLocaleDateString('ja-JP', {
+  return date.toLocaleString('ja-JP', {
+    timeZone: JST_TIMEZONE,
     year: 'numeric',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function intlLocale(locale = 'ja') {
+  return locale === 'en' ? 'en-US' : 'ja-JP';
+}
+
+/** チャットメッセージ用（日本時間・ロケール対応） */
+export function formatChatMessageTime(dateString, locale = 'ja') {
+  if (!dateString) return '';
+  const intl = intlLocale(locale);
+  const date = new Date(dateString);
+  const now = new Date();
+  const dayKey = (d) => d.toLocaleDateString(intl, {
+    timeZone: JST_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+
+  if (dayKey(date) === dayKey(now)) {
+    return date.toLocaleTimeString(intl, {
+      timeZone: JST_TIMEZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  const year = date.toLocaleDateString(intl, { timeZone: JST_TIMEZONE, year: 'numeric' });
+  const thisYear = now.toLocaleDateString(intl, { timeZone: JST_TIMEZONE, year: 'numeric' });
+  const opts = {
+    timeZone: JST_TIMEZONE,
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  };
+  if (year !== thisYear) opts.year = 'numeric';
+
+  return date.toLocaleString(intl, opts);
+}
+
+export function formatChatDateDivider(dateString, locale = 'ja') {
+  if (!dateString) return '';
+  return new Date(dateString).toLocaleDateString(intlLocale(locale), {
+    timeZone: JST_TIMEZONE,
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+}
+
+export function isSameJstDay(a, b) {
+  if (!a || !b) return false;
+  const opts = { timeZone: JST_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' };
+  return new Date(a).toLocaleDateString('ja-JP', opts) === new Date(b).toLocaleDateString('ja-JP', opts);
 }
 
 // Demo data for when Turso is not configured

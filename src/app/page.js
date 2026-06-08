@@ -7,6 +7,7 @@ import AppLayout from '@/components/AppLayout';
 import { getProjects } from '@/lib/data';
 import { getStatusInfo, formatDate, getProjectTypeInfo, isProjectAssignedTo } from '@/lib/constants';
 import { useUser } from '@/lib/userContext';
+import { useLocale } from '@/lib/localeContext';
 
 const STATUS_COLOR = {
   planning: 'var(--st-planning)',
@@ -25,24 +26,26 @@ function assigneeLabel(project) {
   return `👤 ${project.created_by || '—'}`;
 }
 
-function ProjectListTable({ sortedProjects, onRowClick }) {
+function ProjectListTable({ sortedProjects, onRowClick, t }) {
   return (
     <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
       <table className="project-list-table task-list-table">
         <thead className="task-list-header">
           <tr>
-            <th>プロジェクト</th>
-            <th>種別</th>
-            <th>ステータス</th>
-            <th>進捗</th>
-            <th>担当</th>
-            <th>更新日</th>
+            <th>{t('dashboard.col.project')}</th>
+            <th>{t('dashboard.col.type')}</th>
+            <th>{t('dashboard.col.status')}</th>
+            <th>{t('dashboard.col.progress')}</th>
+            <th>{t('dashboard.col.assignee')}</th>
+            <th>{t('dashboard.col.updated')}</th>
           </tr>
         </thead>
         <tbody>
           {sortedProjects.map(project => {
             const statusInfo = getStatusInfo(project.status);
+            const statusLabel = t(`dashboard.status.${project.status}`) || statusInfo.label;
             const typeInfo = getProjectTypeInfo(project.project_type || 'development');
+            const typeLabel = t(`type.${typeInfo.value}`) || typeInfo.label;
             const progress = project.progress_percent || 0;
             const isDev = typeInfo.value === 'development';
 
@@ -68,11 +71,11 @@ function ProjectListTable({ sortedProjects, onRowClick }) {
                 </td>
                 <td>
                   <span className={`project-type-badge type-${typeInfo.value}`}>
-                    {typeInfo.icon} {typeInfo.label}
+                    {typeInfo.icon} {typeLabel}
                   </span>
                 </td>
                 <td>
-                  <span className={`status-badge ${statusInfo.className}`}>{statusInfo.label}</span>
+                  <span className={`status-badge ${statusInfo.className}`}>{statusLabel}</span>
                 </td>
                 <td style={{ whiteSpace: 'normal' }}>
                   <div className="project-list-progress">
@@ -106,6 +109,7 @@ function ProjectListTable({ sortedProjects, onRowClick }) {
 export default function Dashboard() {
   const router = useRouter();
   const { user, isAdmin } = useUser();
+  const { t } = useLocale();
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isDemo, setIsDemo] = useState(false);
@@ -152,16 +156,16 @@ export default function Dashboard() {
         {isDemo && (
           <div className="demo-banner">
             <span>⚠</span>
-            <span>デモモードで動作中 — Tursoを設定すると実データで動作します</span>
+            <span>{t('dashboard.demo')}</span>
           </div>
         )}
 
         <div className="dashboard-metrics" role="group" aria-label="プロジェクト概要">
           {[
-            { label: '全件', value: totalProjects },
-            { label: '進行中', value: activeProjects },
-            { label: '完了', value: completedProjects },
-            { label: '平均進捗', value: `${avgProgress}%` },
+            { label: t('dashboard.all'), value: totalProjects },
+            { label: t('dashboard.active'), value: activeProjects },
+            { label: t('dashboard.done'), value: completedProjects },
+            { label: t('dashboard.avgProgress'), value: `${avgProgress}%` },
           ].map(s => (
             <div key={s.label} className="dashboard-metric">
               <span className="dashboard-metric-value">{s.value}</span>
@@ -177,12 +181,12 @@ export default function Dashboard() {
             onChange={(e) => setSearchQuery(e.target.value)}
           />
           <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
-            <option value="all">全ステータス</option>
-            <option value="planning">企画中</option>
-            <option value="development">開発中</option>
-            <option value="testing">テスト中</option>
-            <option value="done">完了</option>
-            <option value="hold">保留</option>
+            <option value="all">{t('dashboard.allStatus')}</option>
+            <option value="planning">{t('dashboard.status.planning')}</option>
+            <option value="development">{t('dashboard.status.development')}</option>
+            <option value="testing">{t('dashboard.status.testing')}</option>
+            <option value="done">{t('dashboard.status.done')}</option>
+            <option value="hold">{t('dashboard.status.hold')}</option>
           </select>
         </div>
 
@@ -193,22 +197,23 @@ export default function Dashboard() {
             <div className="empty-state-icon">📋</div>
             <h2 className="empty-state-title">
               {totalProjects === 0
-                ? (user?.name ? '担当のプロジェクトがありません' : 'プロジェクトがありません')
-                : '一致するプロジェクトがありません'}
+                ? (user?.name ? t('dashboard.noAssigned') : t('dashboard.noProjects'))
+                : t('dashboard.noMatch')}
             </h2>
             <p className="empty-state-desc">
               {totalProjects === 0
-                ? (user?.name ? '参加しているプロジェクトがまだ登録されていません' : '最初のプロジェクトを作成して始めましょう')
-                : '検索条件を変更してください'}
+                ? (user?.name ? t('dashboard.noAssignedDesc') : t('dashboard.noProjectsDesc'))
+                : t('dashboard.changeFilter')}
             </p>
             {totalProjects === 0 && (
-              <Link href="/projects/new" className="btn btn-primary">＋ 新規プロジェクト</Link>
+              <Link href="/projects/new" className="btn btn-primary">{t('dashboard.newProject')}</Link>
             )}
           </div>
         ) : (
           <ProjectListTable
             sortedProjects={sortedProjects}
             onRowClick={(id) => router.push(`/projects/${id}`)}
+            t={t}
           />
         )}
       </div>

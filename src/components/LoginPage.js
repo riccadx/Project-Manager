@@ -5,10 +5,12 @@ import { useUser } from '@/lib/userContext';
 import { useTheme } from '@/lib/themeContext';
 import { sortMembersForDisplay } from '@/lib/constants';
 import { avatarSelectLabel } from '@/lib/avatarUtils';
+import { useLocale } from '@/lib/localeContext';
 
 export default function LoginPage() {
   const { login, members, needsSetup, setupAdmin } = useUser();
   const { theme, toggleTheme } = useTheme();
+  const { t } = useLocale();
 
   // Setup state
   const [setupName, setSetupName] = useState('');
@@ -39,7 +41,7 @@ export default function LoginPage() {
     e.preventDefault();
     setError('');
     if (!selectedMemberId) {
-      setError('メンバーを選択してください');
+      setError(t('login.selectMemberError'));
       return;
     }
     const result = login(selectedMemberId, password);
@@ -60,15 +62,15 @@ export default function LoginPage() {
             <div className="login-brand-icon">D</div>
             <span className="login-brand-name">DevSync</span>
           </div>
-          <p className="login-subtitle">AI開発プロジェクト管理</p>
+          <p className="login-subtitle">{t('login.subtitle')}</p>
 
           <div className="login-form-card">
-            <h1 className="login-form-title">🛠️ 初期セットアップ</h1>
-            <p className="login-form-desc">管理者アカウントを作成してDevSyncを始めましょう</p>
+            <h1 className="login-form-title">{t('login.setupFormTitle')}</h1>
+            <p className="login-form-desc">{t('login.setupFormDesc')}</p>
 
             <form onSubmit={handleSetup}>
               <div className="form-group">
-                <label className="form-label">管理者名 *</label>
+                <label className="form-label">{t('login.adminName')} *</label>
                 <input
                   type="text"
                   value={setupName}
@@ -85,12 +87,12 @@ export default function LoginPage() {
                 disabled={!setupName.trim()}
                 style={{ width: '100%', padding: 'var(--sp-3)' }}
               >
-                🚀 管理者として登録
+                {t('login.registerAdmin')}
               </button>
             </form>
           </div>
 
-          <p className="login-hint">最初のユーザーが管理者になります</p>
+          <p className="login-hint">{t('login.firstUserHint')}</p>
         </div>
       </div>
     );
@@ -107,31 +109,31 @@ export default function LoginPage() {
           <div className="login-brand-icon">D</div>
           <span className="login-brand-name">DevSync</span>
         </div>
-        <p className="login-subtitle">AI開発プロジェクト管理</p>
+        <p className="login-subtitle">{t('login.subtitle')}</p>
 
         <div className="login-form-card">
-          <h1 className="login-form-title">ログイン</h1>
-          <p className="login-form-desc">メンバーを選択してログイン</p>
+          <h1 className="login-form-title">{t('login.title')}</h1>
+          <p className="login-form-desc">{t('login.desc')}</p>
 
           <form onSubmit={handleLogin}>
             <div className="form-group">
-              <label className="form-label">メンバー *</label>
+              <label className="form-label">{t('login.member')} *</label>
               <select
                 value={selectedMemberId}
                 onChange={(e) => setSelectedMemberId(e.target.value)}
                 required
               >
-                <option value="">-- 名前を選択 --</option>
+                <option value="">{t('login.selectMember')}</option>
                 {sortedMembers.map(m => (
                   <option key={m.id} value={m.id}>
-                    {avatarSelectLabel(m.avatar, m.name)}{m.role === 'admin' ? '（管理者）' : ''}
+                    {avatarSelectLabel(m.avatar, m.name)}{m.role === 'admin' ? t('login.adminSuffix') : ''}
                   </option>
                 ))}
               </select>
             </div>
 
             <div className="form-group">
-              <label className="form-label">パスワード *</label>
+              <label className="form-label">{t('login.password')} *</label>
               <input
                 type="password"
                 value={password}
@@ -153,12 +155,12 @@ export default function LoginPage() {
               disabled={!selectedMemberId || !password}
               style={{ width: '100%', padding: 'var(--sp-3)' }}
             >
-              🔐 ログイン
+              {t('login.passwordBtn')}
             </button>
           </form>
         </div>
 
-        <p className="login-hint">全メンバー共通パスワードです</p>
+        <p className="login-hint">{t('login.hint')}</p>
       </div>
     </div>
   );

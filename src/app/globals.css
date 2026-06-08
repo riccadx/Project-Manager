@@ -3447,3 +3447,141 @@ select {
   }
 }
 
+/* ── Settings page ── */
+.settings-page {
+  max-width: 640px;
+}
+
+.settings-header {
+  margin-bottom: var(--sp-5);
+}
+
+.settings-title {
+  margin: 0 0 var(--sp-2);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+.settings-subtitle {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-3);
+}
+
+.settings-card {
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-5);
+}
+
+.settings-section-title {
+  margin: 0 0 var(--sp-1);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.settings-section-desc {
+  margin: 0 0 var(--sp-4);
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.settings-toggle-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.settings-option-btn {
+  padding: 10px 18px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.settings-option-btn:hover {
+  border-color: var(--border-hover);
+  color: var(--text-1);
+}
+
+.settings-option-btn.is-active {
+  background: var(--primary-subtle);
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-3) 0;
+}
+
+.settings-row-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.settings-row-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.4;
+}
+
+.settings-switch {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--border);
+  background: var(--bg-element);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.settings-switch.is-on {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+}
+
+.settings-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.settings-switch.is-on .settings-switch-thumb {
+  transform: translateX(20px);
+}
+
+.settings-footnote,
+.settings-muted {
+  margin: var(--sp-3) 0 0;
+  font-size: 11px;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+.settings-toast {
+  position: fixed;
+  bottom: var(--sp-5);
+  right: var(--sp-5);
+  z-index: 1000;
+}
+
