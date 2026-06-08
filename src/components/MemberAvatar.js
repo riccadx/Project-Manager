@@ -1,9 +1,9 @@
 'use client';
 
-import { isAvatarImageUrl, normalizeAvatar, DEFAULT_AVATAR } from '@/lib/avatarUtils';
+import { isAvatarImageUrl, normalizeAvatar, getAvatarInitials } from '@/lib/avatarUtils';
 
 /**
- * メンバーアイコン（絵文字 or アップロード画像）
+ * メンバーアイコン（アップロード画像 or 名前のイニシャル）
  * @param {'xs'|'sm'|'md'|'lg'|'xl'} size
  */
 export default function MemberAvatar({
@@ -27,9 +27,14 @@ export default function MemberAvatar({
     );
   }
 
+  const initials = getAvatarInitials(alt);
   return (
-    <span className={`${cls} member-avatar--emoji`} title={title} aria-hidden={!alt}>
-      {value || DEFAULT_AVATAR}
+    <span
+      className={`${cls} member-avatar--initials`}
+      title={title || alt}
+      aria-label={alt || initials}
+    >
+      {initials}
     </span>
   );
 }

@@ -41,9 +41,6 @@ export const DIFFICULTY_LEVELS = [
   { value: 5, label: '超難', icon: '🟣', flames: '🔥🔥🔥🔥🔥', color: '#dc2626' },
 ];
 
-// Preset avatars for member selection
-export const PRESET_AVATARS = ['👨‍💻', '👩‍💻', '🧑‍💻', '👨‍🔬', '👩‍🔬', '🧑‍🎨', '👨‍🚀', '👩‍🚀'];
-
 export function getDifficultyInfo(level) {
   return DIFFICULTY_LEVELS.find(d => d.value === level) || DIFFICULTY_LEVELS[1];
 }

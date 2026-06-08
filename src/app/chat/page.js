@@ -12,6 +12,7 @@ import {
 import { useUser } from '@/lib/userContext';
 import { useLocale } from '@/lib/localeContext';
 import { useChatNotifications } from '@/lib/chatNotificationContext';
+import SidebarToggleButton from '@/components/SidebarToggleButton';
 import MemberAvatar from '@/components/MemberAvatar';
 import ChatMessageBody from '@/components/ChatMessageBody';
 
@@ -154,6 +155,13 @@ export default function ChatPage() {
   }, [user?.id]);
 
   // Select project
+  function backToProjectList() {
+    setRevokeMenuId(null);
+    setSelectedProject(null);
+    setComments([]);
+    setMessageSearch('');
+  }
+
   function selectProject(project) {
     setRevokeMenuId(null);
     setSelectedProject(project);
@@ -280,11 +288,12 @@ export default function ChatPage() {
   return (
     <AppLayout>
       <div className="chat-page">
-      <div className="chat-layout">
+      <div className={`chat-layout${selectedProject ? ' chat-mobile-chat' : ' chat-mobile-list'}`}>
 
         {/* Left Panel — Project List */}
         <div className="chat-sidebar">
           <div className="chat-sidebar-header">
+            <SidebarToggleButton inline className="chat-mobile-menu-btn" />
             <h2 className="chat-sidebar-title">💬 {t('chat.title')}</h2>
             <span className="chat-sidebar-count">
               {projectSearch.trim() ? `${filteredProjects.length}/${visibleProjects.length}` : visibleProjects.length}
@@ -361,6 +370,15 @@ export default function ChatPage() {
             <>
               {/* Chat Header */}
               <div className="chat-header">
+                <button
+                  type="button"
+                  className="chat-back-btn mobile-only"
+                  onClick={backToProjectList}
+                  aria-label={t('mobile.backToProjects')}
+                >
+                  ←
+                </button>
+                <SidebarToggleButton inline className="chat-mobile-menu-btn" />
                 <div className="chat-header-avatar">
                   {selectedProject.name.charAt(0).toUpperCase()}
                 </div>

@@ -275,7 +275,7 @@ export default function TasksPage() {
           </div>
         ) : (
           /* ── List View ── */
-          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <div className="card table-scroll-wrap" style={{ padding: 0 }}>
             <table className="task-list-table">
               <thead className="task-list-header">
                 <tr>

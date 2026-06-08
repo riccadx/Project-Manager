@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import AvatarPicker from '@/components/AvatarPicker';
 import MemberAvatar from '@/components/MemberAvatar';
 import { useUser } from '@/lib/userContext';
 import { isAvatarImageUrl } from '@/lib/avatarUtils';
@@ -11,7 +10,7 @@ const ACCEPT_IMAGES = 'image/jpeg,image/png,image/webp,image/gif';
 
 export default function ProfileAvatarModal({ open, onClose }) {
   const { user, updateMyAvatar } = useUser();
-  const [avatar, setAvatar] = useState(user?.avatar || '👨‍💻');
+  const [avatar, setAvatar] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -19,12 +18,16 @@ export default function ProfileAvatarModal({ open, onClose }) {
 
   useEffect(() => {
     if (open && user) {
-      setAvatar(user.avatar || '👨‍💻');
+      setAvatar(isAvatarImageUrl(user.avatar) ? user.avatar : '');
       setError('');
     }
   }, [open, user]);
 
   if (!open || !user) return null;
+
+  function openFilePicker() {
+    if (!uploading) fileInputRef.current?.click();
+  }
 
   async function handleImageUpload(e) {
     const file = e.target.files?.[0];
@@ -58,13 +61,14 @@ export default function ProfileAvatarModal({ open, onClose }) {
 
   async function handleSave(e) {
     e.preventDefault();
-    if (avatar === user.avatar) {
+    const toSave = isAvatarImageUrl(avatar) ? avatar : '';
+    if (toSave === (isAvatarImageUrl(user.avatar) ? user.avatar : '')) {
       onClose();
       return;
     }
     setSaving(true);
     setError('');
-    const { error: err } = await updateMyAvatar(avatar);
+    const { error: err } = await updateMyAvatar(toSave);
     setSaving(false);
     if (err) {
       setError(err);
@@ -72,6 +76,8 @@ export default function ProfileAvatarModal({ open, onClose }) {
     }
     onClose();
   }
+
+  const previewAvatar = isAvatarImageUrl(avatar) ? avatar : '';
 
   return (
     <div className="task-modal-overlay" onClick={onClose}>
@@ -81,47 +87,44 @@ export default function ProfileAvatarModal({ open, onClose }) {
           <button type="button" className="btn btn-ghost" onClick={onClose} aria-label="閉じる">✕</button>
         </div>
         <form onSubmit={handleSave}>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={ACCEPT_IMAGES}
+            hidden
+            onChange={handleImageUpload}
+          />
+
           <div className="profile-avatar-preview">
-            <MemberAvatar avatar={avatar} alt={user.name} size="xl" />
+            <button
+              type="button"
+              className="profile-avatar-preview-btn"
+              onClick={openFilePicker}
+              disabled={uploading}
+              aria-label="画像をアップロード"
+            >
+              <MemberAvatar avatar={previewAvatar} alt={user.name} size="xl" />
+              <span className="profile-avatar-preview-overlay" aria-hidden>
+                {uploading ? '…' : '➕'}
+              </span>
+            </button>
             <div>
               <div className="profile-avatar-preview-name">{user.name}</div>
-              <div className="profile-avatar-preview-hint">プレビュー</div>
-            </div>
-          </div>
-
-          <section className="profile-avatar-section">
-            <p className="profile-avatar-label">画像をアップロード</p>
-            <div className="profile-avatar-upload">
-              <MemberAvatar avatar={avatar} alt="" size="lg" className="profile-avatar-upload-thumb" />
-              <div className="profile-avatar-upload-actions">
+              <div className="profile-avatar-preview-hint">
+                {uploading ? 'アップロード中...' : 'タップして画像を変更'}
+              </div>
+              {isAvatarImageUrl(avatar) && (
                 <button
                   type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => fileInputRef.current?.click()}
+                  className="profile-avatar-remove-btn"
+                  onClick={() => setAvatar('')}
                   disabled={uploading}
                 >
-                  {uploading ? 'アップロード中...' : '画像を選ぶ'}
+                  画像を削除
                 </button>
-                <p className="profile-avatar-upload-hint">JPEG / PNG / WebP / GIF · 最大 2MB</p>
-              </div>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept={ACCEPT_IMAGES}
-                hidden
-                onChange={handleImageUpload}
-              />
+              )}
             </div>
-          </section>
-
-          <section className="profile-avatar-section">
-            <p className="profile-avatar-label">または絵文字から選ぶ</p>
-            <AvatarPicker
-              value={isAvatarImageUrl(avatar) ? '' : avatar}
-              onChange={setAvatar}
-              size="lg"
-            />
-          </section>
+          </div>
 
           {error && <p className="profile-avatar-error" role="alert">{error}</p>}
           <div className="profile-avatar-modal-footer">

@@ -40,7 +40,7 @@ export default function LoginPage() {
   async function handleSetup(e) {
     e.preventDefault();
     if (setupName.trim()) {
-      const admin = await setupAdmin(setupName.trim(), '👨‍💻');
+      const admin = await setupAdmin(setupName.trim(), '');
       if (admin) {
         const result = login(admin.id, password || defaultPassword, admin);
         if (!result.success) {

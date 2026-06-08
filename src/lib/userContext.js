@@ -136,7 +136,7 @@ export function UserProvider({ children }) {
       const admin = {
         id: `member-${Date.now()}`,
         name,
-        avatar: avatar || '👨‍💻',
+        avatar: avatar || '',
         role: 'admin',
         createdAt: new Date().toISOString(),
       };
@@ -147,7 +147,7 @@ export function UserProvider({ children }) {
     }
 
     // DB mode: use API
-    const { data, error } = await addMemberAPI(name, avatar || '👨‍💻', 'admin');
+    const { data, error } = await addMemberAPI(name, avatar || '', 'admin');
     if (error) {
       console.error('Failed to create admin:', error);
       return null;
@@ -162,7 +162,7 @@ export function UserProvider({ children }) {
       const newMember = {
         id: `member-${Date.now()}`,
         name,
-        avatar: avatar || '👨‍💻',
+        avatar: avatar || '',
         role,
         createdAt: new Date().toISOString(),
       };
@@ -174,7 +174,7 @@ export function UserProvider({ children }) {
       return { data: newMember, error: null };
     }
 
-    const { data, error } = await addMemberAPI(name, avatar || '👨‍💻', role);
+    const { data, error } = await addMemberAPI(name, avatar || '', role);
     if (!error && data) {
       setMembers(prev => [...prev, data]);
     }
@@ -198,9 +198,43 @@ export function UserProvider({ children }) {
     }
   }, [isDemo]);
 
+  const renameMember = useCallback(async (memberId, name) => {
+    const trimmed = (name || '').trim();
+    if (!trimmed) return { error: '名前を入力してください' };
+
+    if (isDemo) {
+      if (members.some((m) => m.id !== memberId && m.name === trimmed)) {
+        return { error: '同じ名前のメンバーが既に存在します' };
+      }
+      setMembers((prev) => {
+        const updated = prev.map((m) => (m.id === memberId ? { ...m, name: trimmed } : m));
+        localStorage.setItem(MEMBERS_LOCAL_KEY, JSON.stringify(updated));
+        return updated;
+      });
+      if (user?.id === memberId) {
+        const updatedUser = { ...user, name: trimmed };
+        persistUser(updatedUser);
+        setUser(updatedUser);
+      }
+      return { error: null };
+    }
+
+    const { data, error } = await updateMemberAPI(memberId, { name: trimmed });
+    if (error) return { error };
+    if (data) {
+      setMembers((prev) => prev.map((m) => (m.id === memberId ? data : m)));
+    }
+    if (user?.id === memberId) {
+      const updatedUser = { ...user, name: data?.name || trimmed };
+      persistUser(updatedUser);
+      setUser(updatedUser);
+    }
+    return { error: null };
+  }, [isDemo, members, user]);
+
   const updateMyAvatar = useCallback(async (avatar) => {
     if (!user?.id) return { error: 'ログインしてください' };
-    const nextAvatar = (avatar || '').trim() || '👨‍💻';
+    const nextAvatar = (avatar || '').trim();
 
     if (isDemo) {
       setMembers(prev => {
@@ -235,7 +269,7 @@ export function UserProvider({ children }) {
     <UserContext.Provider value={{
       user, loading, login, logout, updateActivity,
       members, needsSetup, isAdmin, isDemo,
-      setupAdmin, addMember, removeMember, updateMyAvatar,
+      setupAdmin, addMember, removeMember, renameMember, updateMyAvatar,
     }}>
       {children}
     </UserContext.Provider>

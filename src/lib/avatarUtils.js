@@ -1,6 +1,4 @@
-export const DEFAULT_AVATAR = '👨‍💻';
-
-/** 絵文字ではなく画像URLとして保存されているか */
+/** 画像URLとして保存されているか */
 export function isAvatarImageUrl(avatar) {
   if (!avatar || typeof avatar !== 'string') return false;
   const v = avatar.trim();
@@ -8,13 +6,18 @@ export function isAvatarImageUrl(avatar) {
 }
 
 export function normalizeAvatar(avatar) {
-  const v = (avatar || '').trim();
-  return v || DEFAULT_AVATAR;
+  return (avatar || '').trim();
 }
 
-/** select 用（画像URLはパスを出さない） */
+export function getAvatarInitials(name) {
+  const n = (name || '').trim();
+  if (!n) return '?';
+  return n.charAt(0).toUpperCase();
+}
+
+/** select 用 */
 export function avatarSelectLabel(avatar, name) {
   const label = (name || '').trim();
-  if (isAvatarImageUrl(avatar)) return label ? `🖼 ${label}` : '🖼';
-  return `${normalizeAvatar(avatar)} ${label}`.trim();
+  if (!label) return isAvatarImageUrl(avatar) ? '画像' : '—';
+  return label;
 }

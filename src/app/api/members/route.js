@@ -29,7 +29,7 @@ export async function POST(request) {
 
     await turso.execute({
       sql: 'INSERT INTO members (id, name, avatar, role, created_at) VALUES (?, ?, ?, ?, ?)',
-      args: [id, body.name, body.avatar || '👨‍💻', body.role || 'member', now],
+      args: [id, body.name, body.avatar || '', body.role || 'member', now],
     });
 
     if ((body.role || 'member') === 'admin') {
@@ -46,7 +46,7 @@ export async function POST(request) {
   }
 }
 
-// PUT /api/members — Update member (avatar など)
+// PUT /api/members — Update member (name / avatar)
 export async function PUT(request) {
   if (!turso) {
     return NextResponse.json({ error: 'デモモードではAPI経由の更新できません' }, { status: 400 });
@@ -54,13 +54,31 @@ export async function PUT(request) {
 
   try {
     const body = await request.json();
-    const { id, avatar } = body;
+    const { id, avatar, name } = body;
 
     if (!id) {
       return NextResponse.json({ error: 'id is required' }, { status: 400 });
     }
-    if (!avatar || typeof avatar !== 'string') {
-      return NextResponse.json({ error: 'avatar is required' }, { status: 400 });
+
+    const updates = [];
+    const args = [];
+
+    if (name !== undefined) {
+      const trimmed = String(name).trim();
+      if (!trimmed) {
+        return NextResponse.json({ error: '名前を入力してください' }, { status: 400 });
+      }
+      updates.push('name = ?');
+      args.push(trimmed);
+    }
+
+    if (avatar !== undefined) {
+      updates.push('avatar = ?');
+      args.push(String(avatar).trim());
+    }
+
+    if (updates.length === 0) {
+      return NextResponse.json({ error: '更新する項目がありません' }, { status: 400 });
     }
 
     const existing = await turso.execute({
@@ -72,13 +90,16 @@ export async function PUT(request) {
     }
 
     await turso.execute({
-      sql: 'UPDATE members SET avatar = ? WHERE id = ?',
-      args: [avatar.trim(), id],
+      sql: `UPDATE members SET ${updates.join(', ')} WHERE id = ?`,
+      args: [...args, id],
     });
 
     const result = await turso.execute({ sql: 'SELECT * FROM members WHERE id = ?', args: [id] });
     return NextResponse.json({ data: result.rows[0] });
   } catch (error) {
+    if (error.message?.includes('UNIQUE')) {
+      return NextResponse.json({ error: '同じ名前のメンバーが既に存在します' }, { status: 409 });
+    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

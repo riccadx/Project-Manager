@@ -99,12 +99,12 @@ export async function removeMemberAPI(id) {
   }
 }
 
-export async function updateMemberAPI(id, { avatar }) {
+export async function updateMemberAPI(id, fields) {
   try {
     const res = await fetch('/api/members', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, avatar }),
+      body: JSON.stringify({ id, ...fields }),
       cache: 'no-store',
     });
     const json = await res.json();

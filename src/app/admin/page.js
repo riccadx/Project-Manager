@@ -8,13 +8,16 @@ import { sortMembersForDisplay } from '@/lib/constants';
 import MemberAvatar from '@/components/MemberAvatar';
 
 export default function AdminPage() {
-  const { user, isAdmin, members, addMember, removeMember } = useUser();
+  const { user, isAdmin, members, addMember, removeMember, renameMember } = useUser();
   const router = useRouter();
 
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState('member');
   const [toast, setToast] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [editName, setEditName] = useState('');
+  const [savingRename, setSavingRename] = useState(false);
 
   const sortedMembers = useMemo(
     () => sortMembersForDisplay(members),
@@ -48,7 +51,7 @@ export default function AdminPage() {
       return;
     }
     const savedName = newName.trim();
-    const { error } = await addMember(savedName, '👨‍💻', newRole);
+    const { error } = await addMember(savedName, '', newRole);
     if (error) {
       showToast(error, 'error');
       return;
@@ -64,6 +67,44 @@ export default function AdminPage() {
       return;
     }
     setConfirmDelete(member);
+  }
+
+  function startRename(member) {
+    setEditingId(member.id);
+    setEditName(member.name);
+  }
+
+  function cancelRename() {
+    setEditingId(null);
+    setEditName('');
+  }
+
+  async function saveRename(member) {
+    const trimmed = editName.trim();
+    if (!trimmed) {
+      showToast('名前を入力してください', 'error');
+      return;
+    }
+    if (trimmed === member.name) {
+      cancelRename();
+      return;
+    }
+    if (members.some((m) => m.id !== member.id && m.name === trimmed)) {
+      showToast('同じ名前のメンバーが既に存在します', 'error');
+      return;
+    }
+
+    setSavingRename(true);
+    const { error } = await renameMember(member.id, trimmed);
+    setSavingRename(false);
+
+    if (error) {
+      showToast(error, 'error');
+      return;
+    }
+
+    showToast(`名前を「${trimmed}」に変更しました`, 'success');
+    cancelRename();
   }
 
   async function confirmRemove() {
@@ -86,7 +127,7 @@ export default function AdminPage() {
           <div className="page-header-row">
             <div>
               <h1 className="page-title">👥 メンバー管理</h1>
-              <p className="page-description">チームメンバーの追加・削除を行います</p>
+              <p className="page-description">チームメンバーの追加・名前変更・削除を行います</p>
             </div>
           </div>
         </div>
@@ -136,27 +177,77 @@ export default function AdminPage() {
               <div key={member.id} className="admin-member-row">
                 <div className="admin-member-info">
                   <MemberAvatar avatar={member.avatar} alt={member.name} size="md" className="admin-member-avatar" />
-                  <div>
-                    <div className="admin-member-name">
-                      {member.name}
-                      {member.id === user.id && (
-                        <span className="admin-you-badge">あなた</span>
-                      )}
-                    </div>
-                    <div className="admin-member-meta">
-                      <span className={`admin-role-badge ${member.role === 'admin' ? 'admin-role-admin' : 'admin-role-member'}`}>
-                        {member.role === 'admin' ? '👑 管理者' : '👤 メンバー'}
-                      </span>
-                    </div>
+                  <div className="admin-member-details">
+                    {editingId === member.id ? (
+                      <form
+                        className="admin-member-edit"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          saveRename(member);
+                        }}
+                      >
+                        <input
+                          type="text"
+                          className="admin-member-edit-input"
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          autoFocus
+                          required
+                        />
+                        <div className="admin-member-edit-actions">
+                          <button
+                            type="submit"
+                            className="btn btn-primary btn-sm"
+                            disabled={savingRename || !editName.trim()}
+                          >
+                            {savingRename ? '保存中...' : '保存'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={cancelRename}
+                            disabled={savingRename}
+                          >
+                            キャンセル
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <div className="admin-member-name">
+                          {member.name}
+                          {member.id === user.id && (
+                            <span className="admin-you-badge">あなた</span>
+                          )}
+                        </div>
+                        <div className="admin-member-meta">
+                          <span className={`admin-role-badge ${member.role === 'admin' ? 'admin-role-admin' : 'admin-role-member'}`}>
+                            {member.role === 'admin' ? '👑 管理者' : '👤 メンバー'}
+                          </span>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
-                {member.id !== user.id && (
-                  <button
-                    className="btn btn-danger btn-sm"
-                    onClick={() => handleRemoveMember(member)}
-                  >
-                    削除
-                  </button>
+                {editingId !== member.id && (
+                  <div className="admin-member-actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => startRename(member)}
+                    >
+                      名前変更
+                    </button>
+                    {member.id !== user.id && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => handleRemoveMember(member)}
+                      >
+                        削除
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             ))}

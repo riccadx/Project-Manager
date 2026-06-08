@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useUser } from '@/lib/userContext';
 import { useLocale } from '@/lib/localeContext';
 import { useChatNotifications } from '@/lib/chatNotificationContext';
+import { useSidebarNav } from '@/lib/sidebarNavContext';
 import ProfileAvatarModal from '@/components/ProfileAvatarModal';
 import MemberAvatar from '@/components/MemberAvatar';
 
@@ -14,6 +15,11 @@ export default function Sidebar() {
   const { user, logout, isAdmin } = useUser();
   const { t } = useLocale();
   const { totalUnread } = useChatNotifications();
+  const { open, close, isMobile } = useSidebarNav();
+
+  function handleNavClick() {
+    if (isMobile) close();
+  }
   const [showProfileModal, setShowProfileModal] = useState(false);
 
   const navItems = [
@@ -24,7 +30,7 @@ export default function Sidebar() {
   ];
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar${open ? ' open' : ''}`}>
       <div className="sidebar-header">
         <div className="sidebar-logo">
           <div className="sidebar-logo-icon">D</div>
@@ -33,6 +39,15 @@ export default function Sidebar() {
             <div className="sidebar-logo-sub">Project Manager</div>
           </div>
         </div>
+        <button
+          type="button"
+          className="sidebar-close-btn"
+          onClick={close}
+          aria-label={t('sidebar.hide')}
+          title={t('sidebar.hide')}
+        >
+          ‹
+        </button>
       </div>
       <nav className="sidebar-nav">
         <div className="sidebar-section-title">{t('nav.menu')}</div>
@@ -41,6 +56,7 @@ export default function Sidebar() {
             key={item.href}
             href={item.href}
             className={`sidebar-link ${pathname === item.href ? 'active' : ''}`}
+            onClick={handleNavClick}
           >
             <span className="sidebar-link-icon">{item.icon}</span>
             <span className="sidebar-link-label">{t(item.labelKey)}</span>
@@ -56,6 +72,7 @@ export default function Sidebar() {
         <Link
           href="/settings"
           className={`sidebar-link ${pathname === '/settings' ? 'active' : ''}`}
+          onClick={handleNavClick}
         >
           <span className="sidebar-link-icon">⚙️</span>
           <span>{t('nav.appSettings')}</span>
@@ -64,6 +81,7 @@ export default function Sidebar() {
           <Link
             href="/admin"
             className={`sidebar-link ${pathname === '/admin' ? 'active' : ''}`}
+            onClick={handleNavClick}
           >
             <span className="sidebar-link-icon">👥</span>
             <span>{t('nav.memberAdmin')}</span>
