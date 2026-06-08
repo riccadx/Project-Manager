@@ -114,6 +114,8 @@ export const translations = {
     'storage.format.archives': '圧縮ファイル',
     'storage.format.code': 'コード・データ',
     'storage.format.media': '音声・動画',
+    'storage.download': 'ダウンロード',
+    'storage.downloadFailed': 'ダウンロードに失敗しました',
 
     'type.development': '開発',
     'type.general': '一般',
@@ -233,6 +235,8 @@ export const translations = {
     'storage.format.archives': 'Archives',
     'storage.format.code': 'Code & data',
     'storage.format.media': 'Audio & video',
+    'storage.download': 'Download',
+    'storage.downloadFailed': 'Download failed',
 
     'type.development': 'Development',
     'type.general': 'General',

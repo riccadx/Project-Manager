@@ -11,12 +11,22 @@ function toBodyBuffer(data) {
   return null;
 }
 
+function buildContentDisposition(filename, asDownload) {
+  const name = filename || 'file';
+  const safeAscii = name.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_') || 'file';
+  const mode = asDownload ? 'attachment' : 'inline';
+  return `${mode}; filename="${safeAscii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+}
+
 export async function GET(request, { params }) {
   try {
     const { id } = await params;
     if (!id) {
       return Response.json({ error: 'id is required' }, { status: 400 });
     }
+
+    const { searchParams } = new URL(request.url);
+    const asDownload = searchParams.get('download') === '1';
 
     const row = await getUploadedFile(id);
     if (!row) {
@@ -28,12 +38,11 @@ export async function GET(request, { params }) {
       return Response.json({ error: 'ファイルデータが不正です' }, { status: 500 });
     }
 
-    const safeName = (row.name || 'file').replace(/[^\w.\-()+\s]/g, '_');
     return new Response(body, {
       headers: {
         'Content-Type': row.mime_type || 'application/octet-stream',
         'Content-Length': String(body.length),
-        'Content-Disposition': `inline; filename="${encodeURIComponent(safeName)}"`,
+        'Content-Disposition': buildContentDisposition(row.name, asDownload),
         'Cache-Control': 'public, max-age=31536000, immutable',
       },
     });

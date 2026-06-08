@@ -1286,6 +1286,7 @@ select {
   .storage-tree-meta { display: none; }
 }
 
+.storage-tree-download,
 .storage-tree-delete {
   flex-shrink: 0;
   width: 24px;
@@ -1297,6 +1298,26 @@ select {
   font-size: 11px;
   cursor: pointer;
   transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+
+.storage-tree-download {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.storage-tree-row:hover .storage-tree-download,
+.storage-tree-download:focus {
+  color: var(--primary);
+}
+
+.storage-tree-download:hover:not(:disabled) {
+  background: rgba(59, 130, 246, 0.1);
+  color: var(--primary);
+}
+
+.storage-tree-download:disabled {
+  cursor: wait;
+  color: var(--text-3);
 }
 
 .storage-tree-row:hover .storage-tree-delete,

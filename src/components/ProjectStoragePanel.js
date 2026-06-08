@@ -11,6 +11,7 @@ import {
 import { formatDateTime } from '@/lib/constants';
 import { useLocale } from '@/lib/localeContext';
 import { STORAGE_FILE_FORMATS, getStorageFileAcceptAttribute, UPLOAD_MAX_MB } from '@/lib/uploadFormats';
+import { downloadProjectFile } from '@/lib/downloadFile';
 
 function formatUploadLimitText(template, mb) {
   return template.replace('{mb}', String(mb));
@@ -49,6 +50,9 @@ function StorageTreeFolder({
   onDeleteFolder,
   onOpenItem,
   onDeleteItem,
+  onDownloadItem,
+  downloadTitle,
+  downloadingId,
 }) {
   const childFolders = sortFolders(
     folders.filter(f => (f.parent_id || '') === folder.id)
@@ -113,6 +117,9 @@ function StorageTreeFolder({
               onDeleteFolder={onDeleteFolder}
               onOpenItem={onOpenItem}
               onDeleteItem={onDeleteItem}
+              onDownloadItem={onDownloadItem}
+              downloadTitle={downloadTitle}
+              downloadingId={downloadingId}
             />
           ))}
           {childItems.map(item => (
@@ -122,6 +129,9 @@ function StorageTreeFolder({
               depth={depth + 1}
               onOpen={onOpenItem}
               onDelete={onDeleteItem}
+              onDownload={onDownloadItem}
+              downloadTitle={downloadTitle}
+              isDownloading={downloadingId === item.id}
             />
           ))}
         </div>
@@ -130,7 +140,9 @@ function StorageTreeFolder({
   );
 }
 
-function StorageTreeItem({ item, depth, onOpen, onDelete }) {
+function StorageTreeItem({ item, depth, onOpen, onDelete, onDownload, downloadTitle, isDownloading }) {
+  const isFile = item.item_type === 'file' && item.file_url;
+
   return (
     <div
       className="storage-tree-row storage-tree-row--item"
@@ -145,6 +157,21 @@ function StorageTreeItem({ item, depth, onOpen, onDelete }) {
           {item.updated_at ? ` · ${formatDateTime(item.updated_at)}` : ''}
         </span>
       </button>
+      {isFile && (
+        <button
+          type="button"
+          className="storage-tree-download"
+          title={downloadTitle}
+          aria-label={downloadTitle}
+          disabled={isDownloading}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDownload(item);
+          }}
+        >
+          {isDownloading ? '…' : '⬇'}
+        </button>
+      )}
       <button
         type="button"
         className="storage-tree-delete"
@@ -171,6 +198,7 @@ export default function ProjectStoragePanel({ projectId, user, onToast }) {
   const [saving, setSaving] = useState(false);
   const [storageError, setStorageError] = useState(null);
   const [isDemo, setIsDemo] = useState(false);
+  const [downloadingId, setDownloadingId] = useState(null);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
@@ -373,6 +401,18 @@ export default function ProjectStoragePanel({ projectId, user, onToast }) {
     else if (item.item_type === 'link' && item.link_url) window.open(item.link_url, '_blank');
   }
 
+  async function handleDownloadItem(item) {
+    if (!item?.file_url || downloadingId) return;
+    setDownloadingId(item.id);
+    try {
+      await downloadProjectFile(item);
+    } catch (err) {
+      notify(err.message || t('storage.downloadFailed'), 'error');
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
   function handleAddAction(key) {
     if (key === 'folder') handleNewFolder();
     else if (key === 'note') openNewNote();
@@ -498,6 +538,9 @@ export default function ProjectStoragePanel({ projectId, user, onToast }) {
                     onDeleteFolder={handleDeleteFolder}
                     onOpenItem={openItem}
                     onDeleteItem={handleDeleteItem}
+                    onDownloadItem={handleDownloadItem}
+                    downloadTitle={t('storage.download')}
+                    downloadingId={downloadingId}
                   />
                 ))}
                 {rootItems.map(item => (
@@ -507,6 +550,9 @@ export default function ProjectStoragePanel({ projectId, user, onToast }) {
                     depth={1}
                     onOpen={openItem}
                     onDelete={handleDeleteItem}
+                    onDownload={handleDownloadItem}
+                    downloadTitle={t('storage.download')}
+                    isDownloading={downloadingId === item.id}
                   />
                 ))}
               </div>
