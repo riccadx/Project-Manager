@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useUser } from '@/lib/userContext';
 import { useTheme } from '@/lib/themeContext';
 import { sortMembersForDisplay } from '@/lib/constants';
@@ -9,6 +9,7 @@ import { useLocale } from '@/lib/localeContext';
 
 export default function LoginPage() {
   const { login, members, needsSetup, setupAdmin } = useUser();
+  const defaultPassword = process.env.NEXT_PUBLIC_APP_PASSWORD || 'devsync2026';
   const { theme, toggleTheme } = useTheme();
   const { t } = useLocale();
 
@@ -25,13 +26,26 @@ export default function LoginPage() {
     [members]
   );
 
+  useEffect(() => {
+    try {
+      const lastId = localStorage.getItem('devsync_last_member');
+      if (lastId && members.some((m) => m.id === lastId)) {
+        setSelectedMemberId(lastId);
+      }
+    } catch {
+      // ignore
+    }
+  }, [members]);
+
   async function handleSetup(e) {
     e.preventDefault();
     if (setupName.trim()) {
       const admin = await setupAdmin(setupName.trim(), '👨‍💻');
       if (admin) {
-        // Auto-login after setup
-        setSelectedMemberId(admin.id);
+        const result = login(admin.id, password || defaultPassword, admin);
+        if (!result.success) {
+          setSelectedMemberId(admin.id);
+        }
       }
       setError('');
     }

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useUser } from '@/lib/userContext';
 import { useLocale } from '@/lib/localeContext';
+import { useChatNotifications } from '@/lib/chatNotificationContext';
 import ProfileAvatarModal from '@/components/ProfileAvatarModal';
 import MemberAvatar from '@/components/MemberAvatar';
 
@@ -12,6 +13,7 @@ export default function Sidebar() {
   const pathname = usePathname();
   const { user, logout, isAdmin } = useUser();
   const { t } = useLocale();
+  const { totalUnread } = useChatNotifications();
   const [showProfileModal, setShowProfileModal] = useState(false);
 
   const navItems = [
@@ -41,7 +43,12 @@ export default function Sidebar() {
             className={`sidebar-link ${pathname === item.href ? 'active' : ''}`}
           >
             <span className="sidebar-link-icon">{item.icon}</span>
-            <span>{t(item.labelKey)}</span>
+            <span className="sidebar-link-label">{t(item.labelKey)}</span>
+            {item.href === '/chat' && totalUnread > 0 && (
+              <span className="sidebar-unread-badge">
+                {totalUnread > 99 ? '99+' : totalUnread}
+              </span>
+            )}
           </Link>
         ))}
 

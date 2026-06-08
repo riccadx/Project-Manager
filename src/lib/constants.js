@@ -103,9 +103,41 @@ export function sortMembersForDisplay(members) {
 
 export const JST_TIMEZONE = 'Asia/Tokyo';
 
+/** DB の UTC 文字列（タイムゾーンなし）を正しく解釈する */
+export function parseAppDate(dateString) {
+  if (!dateString) return null;
+  const v = String(dateString).trim();
+  if (!v) return null;
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(v)) return new Date(v);
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(v)) {
+    const iso = v.includes('T') ? v : v.replace(' ', 'T');
+    return new Date(`${iso}Z`);
+  }
+  const parsed = new Date(v);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function formatJstParts(date, options) {
+  return new Intl.DateTimeFormat('ja-JP', {
+    timeZone: JST_TIMEZONE,
+    hour12: false,
+    ...options,
+  }).formatToParts(date);
+}
+
+function pickPart(parts, type) {
+  return parts.find((p) => p.type === type)?.value || '';
+}
+
+function formatJstClock(date) {
+  const parts = formatJstParts(date, { hour: '2-digit', minute: '2-digit' });
+  return `${pickPart(parts, 'hour')}:${pickPart(parts, 'minute')}`;
+}
+
 export function formatDate(dateString) {
   if (!dateString) return '';
-  const date = new Date(dateString);
+  const date = parseAppDate(dateString);
+  if (!date) return '';
   return date.toLocaleDateString('ja-JP', {
     timeZone: JST_TIMEZONE,
     year: 'numeric',
@@ -116,70 +148,75 @@ export function formatDate(dateString) {
 
 export function formatDateTime(dateString) {
   if (!dateString) return '';
-  const date = new Date(dateString);
-  return date.toLocaleString('ja-JP', {
-    timeZone: JST_TIMEZONE,
+  const date = parseAppDate(dateString);
+  if (!date) return '';
+  const parts = formatJstParts(date, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   });
+  return `${pickPart(parts, 'year')}/${pickPart(parts, 'month')}/${pickPart(parts, 'day')} ${formatJstClock(date)}`;
 }
 
 function intlLocale(locale = 'ja') {
   return locale === 'en' ? 'en-US' : 'ja-JP';
 }
 
-/** チャットメッセージ用（日本時間・ロケール対応） */
+function jstDayKey(date) {
+  const parts = formatJstParts(date, { year: 'numeric', month: '2-digit', day: '2-digit' });
+  return `${pickPart(parts, 'year')}-${pickPart(parts, 'month')}-${pickPart(parts, 'day')}`;
+}
+
+/** チャットメッセージ用（日本時間・24時間表記） */
 export function formatChatMessageTime(dateString, locale = 'ja') {
   if (!dateString) return '';
+  const date = parseAppDate(dateString);
+  if (!date) return '';
   const intl = intlLocale(locale);
-  const date = new Date(dateString);
   const now = new Date();
-  const dayKey = (d) => d.toLocaleDateString(intl, {
-    timeZone: JST_TIMEZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
 
-  if (dayKey(date) === dayKey(now)) {
-    return date.toLocaleTimeString(intl, {
-      timeZone: JST_TIMEZONE,
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+  if (jstDayKey(date) === jstDayKey(now)) {
+    return formatJstClock(date);
   }
 
-  const year = date.toLocaleDateString(intl, { timeZone: JST_TIMEZONE, year: 'numeric' });
-  const thisYear = now.toLocaleDateString(intl, { timeZone: JST_TIMEZONE, year: 'numeric' });
-  const opts = {
-    timeZone: JST_TIMEZONE,
-    month: 'short',
+  const dateParts = formatJstParts(date, {
+    year: 'numeric',
+    month: locale === 'en' ? 'short' : 'short',
     day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  };
-  if (year !== thisYear) opts.year = 'numeric';
+  });
+  const nowYear = pickPart(formatJstParts(now, { year: 'numeric' }), 'year');
+  const year = pickPart(dateParts, 'year');
+  const month = pickPart(dateParts, 'month');
+  const day = pickPart(dateParts, 'day');
+  const clock = formatJstClock(date);
 
-  return date.toLocaleString(intl, opts);
+  if (year !== nowYear) {
+    return locale === 'en'
+      ? `${month} ${day}, ${year} ${clock}`
+      : `${year}年${month}${day} ${clock}`;
+  }
+  return locale === 'en' ? `${month} ${day} ${clock}` : `${month}${day} ${clock}`;
 }
 
 export function formatChatDateDivider(dateString, locale = 'ja') {
   if (!dateString) return '';
-  return new Date(dateString).toLocaleDateString(intlLocale(locale), {
-    timeZone: JST_TIMEZONE,
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+  const date = parseAppDate(dateString);
+  if (!date) return '';
+  const parts = formatJstParts(date, { year: 'numeric', month: 'long', day: 'numeric' });
+  const year = pickPart(parts, 'year');
+  const month = pickPart(parts, 'month');
+  const day = pickPart(parts, 'day');
+  return locale === 'en' ? `${month} ${day}, ${year}` : `${year}年${month}${day}`;
 }
 
 export function isSameJstDay(a, b) {
   if (!a || !b) return false;
-  const opts = { timeZone: JST_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' };
-  return new Date(a).toLocaleDateString('ja-JP', opts) === new Date(b).toLocaleDateString('ja-JP', opts);
+  const da = parseAppDate(a);
+  const db = parseAppDate(b);
+  if (!da || !db) return false;
+  return jstDayKey(da) === jstDayKey(db);
 }
 
 // Demo data for when Turso is not configured

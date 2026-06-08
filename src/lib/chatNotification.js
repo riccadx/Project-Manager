@@ -1,3 +1,5 @@
+import { parseAppDate } from '@/lib/constants';
+
 const STORAGE_KEY = 'devsync_chat_notifications';
 
 let audioCtx = null;
@@ -79,7 +81,7 @@ export function playChatNotificationSound() {
 export function getLatestCommentTimestamp(comments) {
   if (!comments?.length) return 0;
   return comments.reduce((max, c) => {
-    const ts = new Date(c.created_at).getTime();
+    const ts = parseAppDate(c.created_at)?.getTime() || 0;
     return ts > max ? ts : max;
   }, 0);
 }
@@ -88,6 +90,7 @@ export function hasNewCommentsFromOthers(comments, readerName, sinceTs) {
   if (!comments?.length || !readerName) return false;
   return comments.some((c) => {
     if (c.author_name === readerName) return false;
-    return new Date(c.created_at).getTime() > sinceTs;
+    const ts = parseAppDate(c.created_at)?.getTime() || 0;
+    return ts > sinceTs;
   });
 }

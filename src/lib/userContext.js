@@ -6,84 +6,125 @@ import { getMembers, addMemberAPI, removeMemberAPI, updateMemberAPI } from '@/li
 const UserContext = createContext(null);
 
 const USER_KEY = 'devsync_user';
+const LAST_MEMBER_KEY = 'devsync_last_member';
 const MEMBERS_LOCAL_KEY = 'devsync_members';
 const APP_PASSWORD = process.env.NEXT_PUBLIC_APP_PASSWORD || 'devsync2026';
 
+function readStoredUser() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function buildUserFromMember(member, prev = {}) {
+  return {
+    id: member.id,
+    name: member.name,
+    avatar: member.avatar,
+    role: member.role,
+    loginAt: prev.loginAt || new Date().toISOString(),
+    lastActive: new Date().toISOString(),
+  };
+}
+
+function persistUser(userData) {
+  localStorage.setItem(USER_KEY, JSON.stringify(userData));
+  localStorage.setItem(LAST_MEMBER_KEY, userData.id);
+}
+
+function clearUserSession() {
+  localStorage.removeItem(USER_KEY);
+}
+
+async function loadMemberList() {
+  const { data, isDemo: demo } = await getMembers();
+  if (demo) {
+    try {
+      const stored = localStorage.getItem(MEMBERS_LOCAL_KEY);
+      return { members: stored ? JSON.parse(stored) : [], isDemo: true };
+    } catch {
+      return { members: [], isDemo: true };
+    }
+  }
+  return { members: data || [], isDemo: false };
+}
+
+function restoreUserFromMembers(stored, memberList) {
+  if (!stored?.id) return null;
+  const member = memberList.find((m) => m.id === stored.id);
+  if (!member) return null;
+  return buildUserFromMember(member, stored);
+}
+
 export function UserProvider({ children }) {
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => readStoredUser());
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isDemo, setIsDemo] = useState(false);
 
-  // Load members from API (or localStorage fallback for demo)
   const fetchMembers = useCallback(async () => {
-    const { data, isDemo: demo } = await getMembers();
+    const { members: memberList, isDemo: demo } = await loadMemberList();
     setIsDemo(demo);
-
-    if (demo) {
-      // In demo mode, use localStorage for members
-      try {
-        const stored = localStorage.getItem(MEMBERS_LOCAL_KEY);
-        setMembers(stored ? JSON.parse(stored) : []);
-      } catch {
-        setMembers([]);
-      }
-    } else {
-      setMembers(data || []);
-    }
+    setMembers(memberList);
+    return memberList;
   }, []);
 
   useEffect(() => {
-    async function init() {
-      await fetchMembers();
+    let cancelled = false;
 
-      const storedUser = localStorage.getItem(USER_KEY);
-      if (storedUser) {
-        try {
-          const parsed = JSON.parse(storedUser);
-          parsed.lastActive = new Date().toISOString();
-          localStorage.setItem(USER_KEY, JSON.stringify(parsed));
-          setUser(parsed);
-        } catch {
-          localStorage.removeItem(USER_KEY);
-        }
+    async function init() {
+      const memberList = await fetchMembers();
+      if (cancelled) return;
+
+      const stored = readStoredUser();
+      const restored = restoreUserFromMembers(stored, memberList);
+      if (restored) {
+        persistUser(restored);
+        setUser(restored);
+      } else if (stored) {
+        clearUserSession();
+        setUser(null);
       }
       setLoading(false);
     }
+
     init();
+    return () => { cancelled = true; };
   }, [fetchMembers]);
 
+  function applyLogin(member, prev = {}) {
+    const userData = buildUserFromMember(member, prev);
+    persistUser(userData);
+    setUser(userData);
+    return userData;
+  }
+
   // Login with member ID + password
-  function login(memberId, password) {
+  function login(memberId, password, memberOverride = null) {
     if (password !== APP_PASSWORD) {
       return { success: false, error: 'パスワードが正しくありません' };
     }
-    const member = members.find(m => m.id === memberId);
+    const member = memberOverride || members.find((m) => m.id === memberId);
     if (!member) {
       return { success: false, error: 'メンバーが見つかりません' };
     }
-    const userData = {
-      id: member.id,
-      name: member.name,
-      avatar: member.avatar,
-      role: member.role,
-      loginAt: new Date().toISOString(),
-      lastActive: new Date().toISOString(),
-    };
-    localStorage.setItem(USER_KEY, JSON.stringify(userData));
-    setUser(userData);
+    applyLogin(member);
     return { success: true };
   }
 
   function logout() {
-    localStorage.removeItem(USER_KEY);
+    clearUserSession();
     setUser(null);
   }
 
   function updateActivity() {
     if (user) {
       const updated = { ...user, lastActive: new Date().toISOString() };
-      localStorage.setItem(USER_KEY, JSON.stringify(updated));
+      persistUser(updated);
       setUser(updated);
     }
   }
@@ -170,7 +211,7 @@ export function UserProvider({ children }) {
         return updated;
       });
       const updatedUser = { ...user, avatar: nextAvatar };
-      localStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
+      persistUser(updatedUser);
       setUser(updatedUser);
       return { error: null };
     }
@@ -182,7 +223,7 @@ export function UserProvider({ children }) {
       setMembers(prev => prev.map(m => (m.id === user.id ? data : m)));
     }
     const updatedUser = { ...user, avatar: data?.avatar || nextAvatar };
-    localStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
+    persistUser(updatedUser);
     setUser(updatedUser);
     return { error: null };
   }, [user, isDemo]);

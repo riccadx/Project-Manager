@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import AppLayout from '@/components/AppLayout';
-import { getProjects, getComments, createComment, markCommentsAsRead } from '@/lib/data';
+import { getProjects, getComments, createComment, markCommentsAsRead, deleteComment } from '@/lib/data';
 import {
   isProjectAssignedTo,
   formatChatMessageTime,
@@ -11,23 +11,40 @@ import {
 } from '@/lib/constants';
 import { useUser } from '@/lib/userContext';
 import { useLocale } from '@/lib/localeContext';
+import { useChatNotifications } from '@/lib/chatNotificationContext';
 import MemberAvatar from '@/components/MemberAvatar';
+import ChatMessageBody from '@/components/ChatMessageBody';
 
-function chatProjectStatusLabel(status, t) {
-  if (status === 'active') return `🟢 ${t('chat.status.active')}`;
-  if (status === 'planning') return `📋 ${t('chat.status.planning')}`;
-  if (status === 'completed') return `✅ ${t('chat.status.completed')}`;
-  return `⏸ ${t('chat.status.hold')}`;
+const CHAT_PROJECT_KEY_PREFIX = 'devsync_chat_project_';
+
+function saveLastChatProject(userId, projectId) {
+  if (!userId || !projectId) return;
+  localStorage.setItem(`${CHAT_PROJECT_KEY_PREFIX}${userId}`, projectId);
+}
+
+function readLastChatProject(userId) {
+  if (!userId) return null;
+  return localStorage.getItem(`${CHAT_PROJECT_KEY_PREFIX}${userId}`);
 }
 
 export default function ChatPage() {
   const { user, isAdmin } = useUser();
   const { t, locale } = useLocale();
+  const {
+    unreadByProject,
+    refreshUnread,
+    setActiveChatProjectId,
+    setUnreadLabels,
+    getProjectUnread,
+  } = useChatNotifications();
   const [projects, setProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState(null);
   const [comments, setComments] = useState([]);
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
+  const [revokeMenuId, setRevokeMenuId] = useState(null);
+  const [revokingId, setRevokingId] = useState(null);
+  const revokeMenuRef = useRef(null);
   const [loading, setLoading] = useState(false);
   const [files, setFiles] = useState([]);
   const fileInputRef = useRef(null);
@@ -37,6 +54,7 @@ export default function ChatPage() {
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   const pollingRef = useRef(null);
+  const restoredChatRef = useRef(false);
 
   const visibleProjects = useMemo(() => {
     if (!user?.name) return [];
@@ -46,14 +64,50 @@ export default function ChatPage() {
 
   const filteredProjects = useMemo(() => {
     const q = projectSearch.trim().toLowerCase();
-    if (!q) return visibleProjects;
-    return visibleProjects.filter(p => {
-      const name = (p.name || '').toLowerCase();
-      const desc = (p.description || '').toLowerCase();
-      const assignee = (p.assigned_to || p.created_by || '').toLowerCase();
-      return name.includes(q) || desc.includes(q) || assignee.includes(q);
+    const list = !q
+      ? visibleProjects
+      : visibleProjects.filter(p => {
+        const name = (p.name || '').toLowerCase();
+        const desc = (p.description || '').toLowerCase();
+        const assignee = (p.assigned_to || p.created_by || '').toLowerCase();
+        return name.includes(q) || desc.includes(q) || assignee.includes(q);
+      });
+    return [...list].sort((a, b) => {
+      const ta = unreadByProject[a.id]?.latestAt || '';
+      const tb = unreadByProject[b.id]?.latestAt || '';
+      return new Date(tb).getTime() - new Date(ta).getTime();
     });
-  }, [visibleProjects, projectSearch]);
+  }, [visibleProjects, projectSearch, unreadByProject]);
+
+  useEffect(() => {
+    setUnreadLabels({
+      noMessagesYet: t('chat.noMessagesYet'),
+      filePreview: t('chat.previewFile'),
+      youPrefix: t('chat.youPrefix'),
+    });
+  }, [t, setUnreadLabels]);
+
+  useEffect(() => {
+    setActiveChatProjectId(selectedProject?.id ?? null);
+    return () => setActiveChatProjectId(null);
+  }, [selectedProject?.id, setActiveChatProjectId]);
+
+  useEffect(() => {
+    if (!revokeMenuId) return;
+    function handlePointerDown(e) {
+      if (revokeMenuRef.current?.contains(e.target)) return;
+      setRevokeMenuId(null);
+    }
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') setRevokeMenuId(null);
+    }
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [revokeMenuId]);
 
   const displayedComments = useMemo(() => {
     const q = messageSearch.trim().toLowerCase();
@@ -91,12 +145,19 @@ export default function ChatPage() {
     setComments(data || []);
     if (user && data && data.length > 0) {
       await markCommentsAsRead(projectId, user.name);
+      await refreshUnread();
     }
-  }, [user]);
+  }, [user, refreshUnread]);
+
+  useEffect(() => {
+    restoredChatRef.current = false;
+  }, [user?.id]);
 
   // Select project
   function selectProject(project) {
+    setRevokeMenuId(null);
     setSelectedProject(project);
+    if (user?.id) saveLastChatProject(user.id, project.id);
     setMessageSearch('');
     setLoading(true);
     loadComments(project.id).then(() => {
@@ -110,6 +171,16 @@ export default function ChatPage() {
   function scrollToLatest() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }
+
+  // 前回開いていたプロジェクトを復元
+  useEffect(() => {
+    if (restoredChatRef.current || !user?.id || selectedProject || visibleProjects.length === 0) return;
+    const savedId = readLastChatProject(user.id);
+    restoredChatRef.current = true;
+    if (!savedId) return;
+    const project = visibleProjects.find((p) => p.id === savedId);
+    if (project) selectProject(project);
+  }, [user?.id, visibleProjects, selectedProject]);
 
   // Polling: refresh every 15s
   useEffect(() => {
@@ -172,8 +243,38 @@ export default function ChatPage() {
     if (data) {
       setComments(prev => prev.map(c => c.id === optimistic.id ? data : c));
     }
+    await refreshUnread();
     requestAnimationFrame(scrollToLatest);
     inputRef.current?.focus();
+  }
+
+  function toggleRevokeMenu(commentId) {
+    setRevokeMenuId((current) => (current === commentId ? null : commentId));
+  }
+
+  async function confirmRevoke(comment) {
+    if (!user || revokingId) return;
+
+    const prev = comments;
+    setRevokingId(comment.id);
+    setRevokeMenuId(null);
+    setComments((cs) => cs.filter((c) => c.id !== comment.id));
+
+    if (String(comment.id).startsWith('tmp-')) {
+      setRevokingId(null);
+      return;
+    }
+
+    const { success, error } = await deleteComment(comment.id, user.name, isAdmin);
+    setRevokingId(null);
+
+    if (!success) {
+      setComments(prev);
+      window.alert(error || t('chat.revokeFailed'));
+      return;
+    }
+
+    await refreshUnread();
   }
 
   return (
@@ -211,28 +312,39 @@ export default function ChatPage() {
             ) : filteredProjects.length === 0 ? (
               <div className="chat-empty-state">{t('chat.noSearchProjects')}</div>
             ) : (
-              filteredProjects.map(project => (
-                <button
-                  key={project.id}
-                  className={`chat-project-item ${selectedProject?.id === project.id ? 'active' : ''}`}
-                  onClick={() => selectProject(project)}
-                >
-                  <div className="chat-project-avatar">
-                    {project.name.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="chat-project-info">
-                    <div className="chat-project-name">{project.name}</div>
-                    <div className="chat-project-preview" style={{ display: 'flex', gap: 'var(--sp-2)', marginTop: '4px' }}>
-                      <span style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '2px 6px', fontSize: '10px' }}>
-                        {chatProjectStatusLabel(project.status, t)}
-                      </span>
-                      <span style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '2px 6px', fontSize: '10px' }}>
-                        {project.assigned_to ? `👥 ${project.assigned_to}` : t('chat.unassigned')}
-                      </span>
+              filteredProjects.map(project => {
+                const unread = getProjectUnread(project.id);
+                const hasUnread = unread.unreadCount > 0;
+                return (
+                  <button
+                    key={project.id}
+                    className={`chat-project-item ${selectedProject?.id === project.id ? 'active' : ''}${hasUnread ? ' has-unread' : ''}`}
+                    onClick={() => selectProject(project)}
+                  >
+                    <div className="chat-project-avatar">
+                      {project.name.charAt(0).toUpperCase()}
                     </div>
-                  </div>
-                </button>
-              ))
+                    <div className="chat-project-info">
+                      <div className="chat-project-item-top">
+                        <div className={`chat-project-name${hasUnread ? ' is-unread' : ''}`}>{project.name}</div>
+                        {unread.latestAt && (
+                          <time className="chat-project-time">
+                            {formatChatMessageTime(unread.latestAt, locale)}
+                          </time>
+                        )}
+                      </div>
+                      <p className={`chat-project-last-msg${hasUnread ? ' is-unread' : ''}`}>
+                        {unread.preview || t('chat.noMessagesYet')}
+                      </p>
+                    </div>
+                    {hasUnread && (
+                      <span className="chat-project-unread-badge" aria-label={`未読 ${unread.unreadCount}件`}>
+                        {unread.unreadCount > 99 ? '99+' : unread.unreadCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })
             )}
           </div>
         </div>
@@ -336,7 +448,7 @@ export default function ChatPage() {
                               )}
                               <div className="chat-bubble-row">
                                 <div className={`chat-bubble ${isMine ? 'bubble-mine' : 'bubble-theirs'}`}>
-                                  {comment.message && <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{comment.message}</div>}
+                                  {comment.message && <ChatMessageBody text={comment.message} />}
                                   {comment.attachments && comment.attachments !== '[]' && JSON.parse(comment.attachments).map((att, i) => (
                                     <div key={i} style={{ marginTop: comment.message ? '8px' : '0' }}>
                                       {att.type?.startsWith('image/') ? (
@@ -351,8 +463,51 @@ export default function ChatPage() {
                                     </div>
                                   ))}
                                 </div>
-                                <div className="chat-time" style={{ display: 'flex', flexDirection: 'column', alignItems: isMine ? 'flex-end' : 'flex-start', justifyContent: 'flex-end', gap: '2px' }}>
-                                  {isMine && readCount > 0 && <span style={{ color: 'var(--primary)', fontSize: '10px', lineHeight: '1' }}>{t('chat.readCount')} {readCount}</span>}
+                                <div className={`chat-time${isMine ? ' is-mine' : ''}`}>
+                                  {isMine && readCount > 0 && (
+                                    <span className="chat-read-count">
+                                      {t('chat.readCount')} {readCount}
+                                    </span>
+                                  )}
+                                  {isMine && (
+                                    <div
+                                      className="chat-msg-menu"
+                                      ref={revokeMenuId === comment.id ? revokeMenuRef : null}
+                                    >
+                                      <button
+                                        type="button"
+                                        className="chat-msg-menu-btn"
+                                        onClick={() => toggleRevokeMenu(comment.id)}
+                                        disabled={revokingId === comment.id || sending}
+                                        aria-label={t('chat.revokeTitle')}
+                                        aria-expanded={revokeMenuId === comment.id}
+                                      >
+                                        ⋯
+                                      </button>
+                                      {revokeMenuId === comment.id && (
+                                        <div className="chat-msg-menu-panel" role="dialog" aria-label={t('chat.revokeConfirm')}>
+                                          <p className="chat-msg-menu-text">{t('chat.revokeConfirm')}</p>
+                                          <div className="chat-msg-menu-actions">
+                                            <button
+                                              type="button"
+                                              className="chat-msg-menu-cancel"
+                                              onClick={() => setRevokeMenuId(null)}
+                                            >
+                                              {t('chat.revokeCancel')}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              className="chat-msg-menu-confirm"
+                                              onClick={() => confirmRevoke(comment)}
+                                              disabled={revokingId === comment.id}
+                                            >
+                                              {revokingId === comment.id ? '…' : t('chat.revoke')}
+                                            </button>
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
                                   <span>{formatChatMessageTime(comment.created_at, locale)}</span>
                                 </div>
                               </div>

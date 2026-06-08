@@ -9,6 +9,12 @@ import {
   deleteProjectStorage,
 } from '@/lib/data';
 import { formatDateTime } from '@/lib/constants';
+import { useLocale } from '@/lib/localeContext';
+import { STORAGE_FILE_FORMATS, getStorageFileAcceptAttribute, UPLOAD_MAX_MB } from '@/lib/uploadFormats';
+
+function formatUploadLimitText(template, mb) {
+  return template.replace('{mb}', String(mb));
+}
 
 const ITEM_ICONS = { note: '📝', file: '📎', link: '🔗' };
 const ITEM_LABELS = { note: 'メモ', file: 'ファイル', link: 'リンク' };
@@ -152,6 +158,7 @@ function StorageTreeItem({ item, depth, onOpen, onDelete }) {
 }
 
 export default function ProjectStoragePanel({ projectId, user, onToast }) {
+  const { t } = useLocale();
   const [folders, setFolders] = useState([]);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -406,8 +413,35 @@ export default function ProjectStoragePanel({ projectId, user, onToast }) {
               {action.label}
             </button>
           ))}
-          <input ref={fileInputRef} type="file" hidden onChange={handleFileUpload} />
+          <input
+            ref={fileInputRef}
+            type="file"
+            hidden
+            accept={getStorageFileAcceptAttribute()}
+            onChange={handleFileUpload}
+          />
         </div>
+        <details className="storage-file-formats">
+          <summary className="storage-file-formats-summary">
+            📎 {t('storage.fileFormatsTitle')}
+            <span className="storage-file-formats-limit">
+              {formatUploadLimitText(t('storage.fileFormatsLimit'), UPLOAD_MAX_MB)}
+            </span>
+          </summary>
+          <ul className="storage-file-formats-list">
+            {STORAGE_FILE_FORMATS.map((group) => (
+              <li key={group.categoryKey} className="storage-file-formats-item">
+                <span className="storage-file-formats-category">{t(group.categoryKey)}</span>
+                <span className="storage-file-formats-exts">
+                  {group.extensions.map((ext) => ext.replace(/^\./, '')).join(', ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="storage-file-formats-note">
+            {formatUploadLimitText(t('storage.fileFormatsNote'), UPLOAD_MAX_MB)}
+          </p>
+        </details>
         <p className="storage-tree-target">
           追加先: <strong>📁 {selectedLabel}</strong>
           {selectedFolderId ? (

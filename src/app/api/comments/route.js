@@ -38,10 +38,11 @@ export async function POST(request) {
     }
 
     const id = randomUUID();
+    const now = new Date().toISOString();
     await turso.execute({
-      sql: `INSERT INTO comments (id, project_id, author_name, author_avatar, message, attachments)
-            VALUES (?, ?, ?, ?, ?, ?)`,
-      args: [id, project_id, author_name, author_avatar || '👤', message ? message.trim() : '', attachmentsStr],
+      sql: `INSERT INTO comments (id, project_id, author_name, author_avatar, message, attachments, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      args: [id, project_id, author_name, author_avatar || '👤', message ? message.trim() : '', attachmentsStr, now],
     });
     const result = await turso.execute({ sql: 'SELECT * FROM comments WHERE id = ?', args: [id] });
     return Response.json({ data: result.rows[0] }, { status: 201 });

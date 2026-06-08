@@ -513,3 +513,18 @@ export async function markCommentsAsRead(projectId, readerName) {
     return { error: error.message };
   }
 }
+
+export async function deleteComment(id, authorName, isAdmin = false) {
+  try {
+    const res = await fetch(`/api/comments/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ author_name: authorName, is_admin: isAdmin }),
+    });
+    const json = await res.json();
+    if (!res.ok) return { success: false, error: json.error };
+    return { success: true, error: null };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+}

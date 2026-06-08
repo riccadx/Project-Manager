@@ -2,8 +2,11 @@ import { writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
 import { saveUploadedFile } from '@/lib/fileStorage';
 import { turso } from '@/lib/turso';
+import { UPLOAD_MAX_BYTES, UPLOAD_MAX_MB } from '@/lib/uploadFormats';
 
-const MAX_BYTES = 5 * 1024 * 1024;
+export const maxDuration = 60;
+
+const MAX_BYTES = UPLOAD_MAX_BYTES;
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 async function saveToLocalDisk(buffer, file) {
@@ -37,7 +40,7 @@ export async function POST(request) {
     }
 
     if (file.size > MAX_BYTES) {
-      return Response.json({ error: 'ファイルサイズは 5MB 以下にしてください' }, { status: 400 });
+      return Response.json({ error: `ファイルサイズは ${UPLOAD_MAX_MB}MB 以下にしてください` }, { status: 400 });
     }
 
     const bytes = await file.arrayBuffer();
