@@ -198,34 +198,35 @@ export function UserProvider({ children }) {
     }
   }, [isDemo]);
 
-  const renameMember = useCallback(async (memberId, name) => {
+  const renameMember = useCallback(async (memberId, name, systemLink = '') => {
     const trimmed = (name || '').trim();
     if (!trimmed) return { error: '名前を入力してください' };
+    const linkTrimmed = (systemLink || '').trim();
 
     if (isDemo) {
       if (members.some((m) => m.id !== memberId && m.name === trimmed)) {
         return { error: '同じ名前のメンバーが既に存在します' };
       }
       setMembers((prev) => {
-        const updated = prev.map((m) => (m.id === memberId ? { ...m, name: trimmed } : m));
+        const updated = prev.map((m) => (m.id === memberId ? { ...m, name: trimmed, system_link: linkTrimmed } : m));
         localStorage.setItem(MEMBERS_LOCAL_KEY, JSON.stringify(updated));
         return updated;
       });
       if (user?.id === memberId) {
-        const updatedUser = { ...user, name: trimmed };
+        const updatedUser = { ...user, name: trimmed, system_link: linkTrimmed };
         persistUser(updatedUser);
         setUser(updatedUser);
       }
       return { error: null };
     }
 
-    const { data, error } = await updateMemberAPI(memberId, { name: trimmed });
+    const { data, error } = await updateMemberAPI(memberId, { name: trimmed, system_link: linkTrimmed });
     if (error) return { error };
     if (data) {
       setMembers((prev) => prev.map((m) => (m.id === memberId ? data : m)));
     }
     if (user?.id === memberId) {
-      const updatedUser = { ...user, name: data?.name || trimmed };
+      const updatedUser = { ...user, name: data?.name || trimmed, system_link: data?.system_link || linkTrimmed };
       persistUser(updatedUser);
       setUser(updatedUser);
     }

@@ -27,6 +27,7 @@ async function main() {
       assigned_to TEXT DEFAULT '',
       github_repo TEXT DEFAULT '',
       github_clone_path TEXT DEFAULT '',
+      system_link TEXT DEFAULT '',
       architecture_overview TEXT DEFAULT '',
       setup_guide TEXT DEFAULT '',
       next_actions TEXT DEFAULT '',
@@ -42,6 +43,7 @@ async function main() {
     { name: 'github_repo', type: "TEXT DEFAULT ''" },
     { name: 'github_clone_path', type: "TEXT DEFAULT ''" },
     { name: 'project_type', type: "TEXT DEFAULT 'development'" },
+    { name: 'system_link', type: "TEXT DEFAULT ''" },
   ];
   for (const col of newCols) {
     try {
@@ -59,10 +61,18 @@ async function main() {
       name TEXT NOT NULL UNIQUE,
       avatar TEXT DEFAULT '👨‍💻',
       role TEXT DEFAULT 'member',
+      system_link TEXT DEFAULT '',
       created_at TEXT DEFAULT (datetime('now'))
     )
   `);
   console.log('✅ members テーブルを作成しました');
+
+  try {
+    await client.execute("ALTER TABLE members ADD COLUMN system_link TEXT DEFAULT ''");
+    console.log("  ＋ members.system_link 列を追加");
+  } catch {
+    // Column already exists
+  }
 
   // Create handoff_notes table
   await client.execute(`
@@ -192,6 +202,29 @@ async function main() {
     )
   `);
   console.log('✅ uploaded_files テーブルを作成しました');
+
+  // Create system_addons table
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS system_addons (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      url TEXT NOT NULL,
+      icon TEXT DEFAULT '🔗',
+      created_at TEXT DEFAULT (datetime('now'))
+    )
+  `);
+  console.log('✅ system_addons テーブルを作成しました');
+
+  // Seed demo data if table is empty
+  const countRes = await client.execute('SELECT COUNT(*) as count FROM system_addons');
+  if (countRes.rows[0].count === 0) {
+    await client.execute(`
+      INSERT INTO system_addons (id, name, url, icon) VALUES 
+      ('addon-1', 'Slack Workspace', 'https://slack.com', '💬'),
+      ('addon-2', 'Figma Design', 'https://figma.com', '🎨')
+    `);
+    console.log('🌱 system_addons テーブルにデモデータを挿入しました');
+  }
 
   // Add new columns for comments if they don't exist
   const newCommentCols = [

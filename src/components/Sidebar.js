@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useUser } from '@/lib/userContext';
@@ -21,6 +21,26 @@ export default function Sidebar() {
     if (isMobile) close();
   }
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [addons, setAddons] = useState([]);
+
+  async function fetchAddons() {
+    try {
+      const res = await fetch('/api/addons');
+      const json = await res.json();
+      if (json.data) {
+        setAddons(json.data);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  useEffect(() => {
+    fetchAddons();
+    window.addEventListener('addons-updated', fetchAddons);
+    return () => window.removeEventListener('addons-updated', fetchAddons);
+  }, []);
+
 
   const navItems = [
     { href: '/', icon: '📊', labelKey: 'nav.dashboard' },
@@ -77,7 +97,7 @@ export default function Sidebar() {
           <span className="sidebar-link-icon">⚙️</span>
           <span>{t('nav.appSettings')}</span>
         </Link>
-        {isAdmin && (
+        {user && (
           <Link
             href="/admin"
             className={`sidebar-link ${pathname === '/admin' ? 'active' : ''}`}
@@ -86,6 +106,25 @@ export default function Sidebar() {
             <span className="sidebar-link-icon">👥</span>
             <span>{t('nav.memberAdmin')}</span>
           </Link>
+        )}
+
+        {addons.length > 0 && (
+          <>
+            <div className="sidebar-section-title" style={{ marginTop: 'var(--sp-4)' }}>{t('settings.addons')}</div>
+            {addons.map((addon) => (
+              <a
+                key={addon.id}
+                href={addon.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="sidebar-link"
+                onClick={handleNavClick}
+              >
+                <span className="sidebar-link-icon">{addon.icon}</span>
+                <span>{addon.name}</span>
+              </a>
+            ))}
+          </>
         )}
       </nav>
 

@@ -1,49 +1,49 @@
 /* ============================================
-   DevSync — Design System v2
-   Refined, minimal, WCAG-compliant
+   DevSync — Design System v3
+   White & Blue Mist Theme Overhaul
    ============================================ */
 
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
 /* ── Design Tokens ── */
 :root {
-  /* Background — 3-tier depth */
-  --bg-base: #0c0d12;
-  --bg-surface: #13141b;
-  --bg-raised: #1a1c25;
-  --bg-overlay: rgba(0, 0, 0, 0.7);
+  /* Background — Translucent Frosted Glass tiers */
+  --bg-base: #f1f5f9;
+  --bg-surface: rgba(255, 255, 255, 0.75);
+  --bg-raised: rgba(241, 245, 249, 0.7);
+  --bg-overlay: rgba(15, 23, 42, 0.4);
 
-  /* Brand — logo & identity only */
-  --brand: #6366f1;
-  --brand-subtle: rgba(99, 102, 241, 0.08);
+  /* Brand — Tech Sky Blue Accents */
+  --brand: #0ea5e9;
+  --brand-subtle: rgba(14, 165, 233, 0.06);
 
-  /* CTA — interactive elements only */
-  --cta: #818cf8;
-  --cta-hover: #a5b4fc;
-  --cta-active: #6366f1;
-  --cta-disabled: rgba(129, 140, 248, 0.3);
+  /* CTA — Interactive neon mist elements */
+  --cta: #0ea5e9;
+  --cta-hover: #38bdf8;
+  --cta-active: #0284c7;
+  --cta-disabled: rgba(14, 165, 233, 0.3);
 
-  /* Text — WCAG AA on bg-base */
-  --text-1: #e8e9ed;       /* primary: 13.5:1 */
-  --text-2: #9ca3af;       /* secondary: 7.2:1 */
-  --text-3: #6b7280;       /* muted: 4.6:1 */
+  /* Text — Deep Slate for high light-theme contrast */
+  --text-1: #0f172a;
+  --text-2: #475569;
+  --text-3: #94a3b8;
 
-  /* State — each color = one meaning */
-  --success: #34d399;
-  --warning: #fbbf24;
-  --error: #f87171;
-  --info: #60a5fa;
+  /* State — Clean Neons */
+  --success: #10b981;
+  --warning: #f59e0b;
+  --error: #ef4444;
+  --info: #0ea5e9;
 
   /* Status — project-specific */
   --st-planning: #f59e0b;
-  --st-dev: #818cf8;
-  --st-testing: #a78bfa;
-  --st-done: #34d399;
-  --st-hold: #6b7280;
+  --st-dev: #0ea5e9;
+  --st-testing: #8b5cf6;
+  --st-done: #10b981;
+  --st-hold: #64748b;
 
-  /* Border */
-  --border: rgba(255, 255, 255, 0.07);
-  --border-hover: rgba(255, 255, 255, 0.14);
+  /* Border — Mist Blue styling */
+  --border: rgba(14, 165, 233, 0.15);
+  --border-hover: rgba(14, 165, 233, 0.3);
   --border-focus: var(--cta);
 
   /* Spacing (8px grid) */
@@ -62,10 +62,10 @@
   --r-lg: 14px;
   --r-full: 9999px;
 
-  /* Shadow */
-  --sh-sm: 0 1px 3px rgba(0,0,0,0.3);
-  --sh-md: 0 4px 12px rgba(0,0,0,0.35);
-  --sh-lg: 0 8px 24px rgba(0,0,0,0.4);
+  /* Shadow — Soft Mist Shadows */
+  --sh-sm: 0 1px 3px rgba(14, 165, 233, 0.04);
+  --sh-md: 0 4px 16px rgba(14, 165, 233, 0.06);
+  --sh-lg: 0 10px 30px rgba(14, 165, 233, 0.08);
 
   /* Motion */
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
@@ -78,44 +78,7 @@
   --content-max: 1120px;
 }
 
-/* ── Light Theme ── */
-[data-theme="light"] {
-  --bg-base: #f5f6f8;
-  --bg-surface: #ffffff;
-  --bg-raised: #eef0f4;
-  --bg-overlay: rgba(0, 0, 0, 0.3);
-
-  --brand: #4f46e5;
-  --brand-subtle: rgba(79, 70, 229, 0.06);
-
-  --cta: #4f46e5;
-  --cta-hover: #4338ca;
-  --cta-active: #3730a3;
-  --cta-disabled: rgba(79, 70, 229, 0.3);
-
-  --text-1: #1a1a2e;
-  --text-2: #5a5d6e;
-  --text-3: #9096a6;
-
-  --success: #059669;
-  --warning: #d97706;
-  --error: #dc2626;
-  --info: #2563eb;
-
-  --st-planning: #d97706;
-  --st-dev: #4f46e5;
-  --st-testing: #7c3aed;
-  --st-done: #059669;
-  --st-hold: #6b7280;
-
-  --border: rgba(0, 0, 0, 0.08);
-  --border-hover: rgba(0, 0, 0, 0.15);
-  --border-focus: var(--cta);
-
-  --sh-sm: 0 1px 3px rgba(0,0,0,0.06);
-  --sh-md: 0 4px 12px rgba(0,0,0,0.08);
-  --sh-lg: 0 8px 24px rgba(0,0,0,0.1);
-}
+/* ── RESET ── */
 
 /* ── Reset ── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -4250,5 +4213,144 @@ select {
   bottom: var(--sp-5);
   right: var(--sp-5);
   z-index: 1000;
+}
+
+/* ── White & Blue Mist High-Tech Overrides ── */
+.card, .page-header, .addon-form {
+  background: rgba(255, 255, 255, 0.7) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border: 1px solid rgba(14, 165, 233, 0.18) !important;
+  box-shadow: 0 8px 32px 0 rgba(14, 165, 233, 0.05) !important;
+  transition: transform var(--dur-norm) var(--ease), box-shadow var(--dur-norm) var(--ease);
+}
+
+.card:hover {
+  box-shadow: 0 8px 32px 0 rgba(14, 165, 233, 0.14) !important;
+  transform: translateY(-2px);
+}
+
+.sidebar {
+  background: rgba(255, 255, 255, 0.85) !important;
+  backdrop-filter: blur(25px) !important;
+  border-right: 1px solid rgba(14, 165, 233, 0.15) !important;
+}
+
+/* Scrollbar styling - Mist thin style */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(14, 165, 233, 0.03);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(14, 165, 233, 0.15) ;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(14, 165, 233, 0.35) ;
+}
+
+/* Pulsing / Glowing effects */
+.badge-neon-new {
+  background: var(--error) !important;
+  color: white !important;
+  font-weight: 700;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  box-shadow: 0 0 10px var(--error);
+  animation: neon-pulse 1.8s infinite alternate;
+}
+
+@keyframes neon-pulse {
+  from {
+    box-shadow: 0 0 4px var(--error), 0 0 10px var(--error);
+  }
+  to {
+    box-shadow: 0 0 8px var(--error), 0 0 18px var(--error);
+  }
+}
+
+/* High-tech icon container badges */
+.sidebar-link-icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 32px !important;
+  height: 32px !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.85), rgba(14, 165, 233, 0.12)) !important;
+  border: 1px solid rgba(14, 165, 233, 0.25) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 2px 6px rgba(14, 165, 233, 0.08) !important;
+  font-size: 14px !important;
+  margin-right: 12px !important;
+  transition: all var(--dur-norm) var(--ease) !important;
+}
+
+.sidebar-link:hover .sidebar-link-icon,
+.sidebar-link.active .sidebar-link-icon {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(14, 165, 233, 0.25)) !important;
+  border-color: rgba(14, 165, 233, 0.5) !important;
+  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25) !important;
+  transform: translateY(-2px) rotate(5deg) scale(1.1) !important;
+}
+
+.sidebar-link {
+  transition: all var(--dur-norm) var(--ease) !important;
+  border-radius: var(--r-md) !important;
+  padding: 8px 12px !important;
+}
+
+.sidebar-link:hover {
+  background: rgba(14, 165, 233, 0.06) !important;
+  transform: translateX(4px) !important;
+}
+
+.sidebar-link.active {
+  background: rgba(14, 165, 233, 0.1) !important;
+  border-left: 3px solid var(--brand) !important;
+}
+
+/* Detail project tabs styling to match high-tech glass mist theme */
+.detail-tabs {
+  display: flex !important;
+  gap: var(--sp-2) !important;
+  margin-bottom: var(--sp-4) !important;
+  padding: 4px !important;
+  background: rgba(14, 165, 233, 0.04) !important;
+  border: 1px solid rgba(14, 165, 233, 0.1) !important;
+  border-radius: var(--r-lg) !important;
+  width: fit-content !important;
+}
+
+.detail-tab {
+  padding: 8px 16px !important;
+  border-radius: var(--r-md) !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--text-2) !important;
+  font-weight: 500 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  transition: all var(--dur-norm) var(--ease) !important;
+  cursor: pointer !important;
+}
+
+.detail-tab:hover {
+  background: rgba(14, 165, 233, 0.08) !important;
+  color: var(--brand) !important;
+  transform: translateY(-1px) !important;
+}
+
+.detail-tab.active {
+  background: white !important;
+  border-color: rgba(14, 165, 233, 0.2) !important;
+  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.08) !important;
+  color: var(--brand) !important;
 }
 

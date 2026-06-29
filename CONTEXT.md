@@ -1,62 +1,62 @@
 # DevSync - Project Context
 
-> **Mission**: 既存のプロジェクト管理システム「DevSync」に、汎用タスク管理（カンバン）とDB管理機能を追加し、開発効率と運営の透明性を向上させる。
+> **Mission**: Add general task management (Kanban) and DB management functions to the existing project management system "DevSync" to improve development efficiency and operation transparency.
 
 ---
 
-## 1. システム概要
+## 1. System Overview
 
-### 核心コンセプト
-- **DevSync**: プロジェクトの進捗を視覚化するツール。
-- **タスク管理**: 開発以外の事務・運営タスクも管理可能にする。
-- **DB管理**: 開発者がTurso DBをブラウザから直接操作できる管理画面を提供。
+### Core Concepts
+- **DevSync**: A tool for visualizing project progress.
+- **Task Management**: Enables management of administrative and operational tasks outside of development.
+- **DB Management**: Provides an admin interface for developers to interact with the Turso DB directly from the browser.
 
-### 技術スタック
-| 項目 | 値 |
+### Tech Stack
+| Item | Value |
 |---|---|
 | **Framework** | Next.js 16.1.6 (App Router, Turbopack) |
-| **Language** | JavaScript (JSX) — *TypeScript不使用* |
-| **Database** | Turso (libSQL) — 東京リージョン |
-| **Styling** | Vanilla CSS (globals.css への集約) |
+| **Language** | JavaScript (JSX) — *No TypeScript* |
+| **Database** | Turso (libSQL) — Tokyo Region |
+| **Styling** | Vanilla CSS (consolidated into globals.css) |
 | **State** | React Context (Theme, User) |
 | **Git** | simple-git v3.33 |
 
 ---
 
-## 2. ディレクトリ構造と役割
+## 2. Directory Structure and Roles
 
 ```text
 devsync/
-├── scripts/init-db.js      # DB初期化・マイグレーション
+├── scripts/init-db.js      # DB initialization & migration
 ├── src/
 │   ├── app/
-│   │   ├── globals.css      # デザインシステムの全定義 (1600行+)
-│   │   ├── layout.js        # ルート。ClientProvidersでラップ
-│   │   ├── page.js          # ダッシュボード
-│   │   ├── tasks/           # タスク管理 (新規実装中)
-│   │   ├── db/              # DB管理 (新規実装中)
-│   │   ├── projects/        # 既存プロジェクト管理 (変更不可)
-│   │   └── api/             # バックエンドAPI
+│   │   ├── globals.css      # Complete definition of the design system (1600+ lines)
+│   │   ├── layout.js        # Root layout, wrapped with ClientProviders
+│   │   ├── page.js          # Dashboard
+│   │   ├── tasks/           # Task management (Newly implementing)
+│   │   ├── db/              # DB management (Newly implementing)
+│   │   ├── projects/        # Existing project management (DO NOT MODIFY)
+│   │   └── api/             # Backend API
 │   ├── components/
-│   │   ├── AppLayout.js     # 基本レイアウト構造
-│   │   └── Sidebar.js       # ナビゲーション
+│   │   ├── AppLayout.js     # Basic layout structure
+│   │   └── Sidebar.js       # Navigation
 │   └── lib/
-│       ├── turso.js         # DBクライアント (デモモード制御)
-│       ├── data.js          # fetch API ラッパー
-│       └── constants.js     # 定数・デモデータ
+│       ├── turso.js         # DB client (Controls demo mode)
+│       ├── data.js          # Wrap fetch API
+│       └── constants.js     # Constants & Demo data
 ```
 
 ---
 
-## 3. データベース・スキーマ
+## 3. Database Schema
 
-### 既存テーブル
-- `projects`: プロジェクト基本情報
-- `members`: チームメンバー
-- `handoff_notes`: 引継ぎメモ
-- `activity_logs`: アクティビティ履歴
+### Existing Tables
+- `projects`: Basic project information
+- `members`: Team members
+- `handoff_notes`: Handoff notes
+- `activity_logs`: Activity log history
 
-### 新規テーブル (実装中)
+### New Tables (Implementing)
 ```sql
 CREATE TABLE tasks (
   id TEXT PRIMARY KEY,
@@ -66,7 +66,7 @@ CREATE TABLE tasks (
   priority TEXT DEFAULT 'medium', -- low, medium, high, urgent
   category TEXT DEFAULT 'general',
   assigned_to TEXT,
-  project_id TEXT, -- 任意
+  project_id TEXT, -- Optional
   due_date TEXT,
   sort_order INTEGER DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now'))
@@ -75,10 +75,10 @@ CREATE TABLE tasks (
 
 ---
 
-## 4. 開発規約・パターン
+## 4. Development Conventions & Patterns
 
-### API レスポンス形式
-常に以下のオブジェクトを返す：
+### API Response Format
+Always return the following object:
 ```json
 {
   "data": [...],
@@ -87,44 +87,44 @@ CREATE TABLE tasks (
 }
 ```
 
-### UI/CSS デザインシステム
-- **変数**: `globals.css` の CSS 変数 (`--bg-surface`, `--cta` 等) を必ず使用する。
-- **クラス命名**: `btn`, `card`, `page-container`, `status-badge` 等の既存クラスを優先。
-- **ダークモード**: `data-theme="dark/light"` で切り替え。
+### UI/CSS Design System
+- **Variables**: Make sure to use CSS variables defined in `globals.css` (e.g., `--bg-surface`, `--cta`).
+- **Class Naming**: Prioritize existing classes like `btn`, `card`, `page-container`, `status-badge`.
+- **Dark Mode**: Toggled via `data-theme="dark/light"`.
 
 ---
 
-## 5. 実装ロードマップ
+## 5. Implementation Roadmap
 
-### 🟦 タスク管理機能 (Kanban)
-- [x] `tasks` テーブル作成
-- [x] APIエンドポイント実装 (GET/POST/PUT/DELETE)
-- [x] 並び替えAPI (reorder) 実装
-- [ ] カンバンボードUI (ドラッグ＆ドロップ)
-- [ ] タスク作成・編集モーダル
+### 🟦 Task Management (Kanban)
+- [x] Create `tasks` table
+- [x] Implement API endpoints (GET/POST/PUT/DELETE)
+- [x] Implement reorder API (reorder)
+- [ ] Kanban board UI (Drag & Drop)
+- [ ] Task creation/edit modal
 
-### 🟨 DB管理画面 (Admin UI)
-- 不要と判断したため、一旦ロードマップから除外・保留
+### 🟨 DB Management Admin UI
+- Removed from the roadmap / put on hold as it was deemed unnecessary for now
 
-### 🟩 アプリ内チャット機能
-- [x] プロジェクト/タスクごとのチャットUI実装
-- [x] リアルタイム、もしくはポーリングでのメッセージ同期
-- [x] 管理者とスタッフ間でのメッセージ送受信機能
-- [ ] 既読・未読ステータスなどの管理機能
-- [x] ファイル送信・添付機能（画像、動画、PDF等の多様なフォーマットに対応）
-
----
-
-## 6. 運用・操作
-
-- **Devサーバー**: `npm run dev` ([http://localhost:3000](http://localhost:3000))
-- **DB初期化**: `npm run db:init`
-- **デモモード**: `.env.local` のDB設定が不完全な場合、自動的にインメモリデモデータで動作する。
+### 🟩 In-app Chat Feature
+- [x] Implement chat UI per project/task
+- [x] Real-time or polling-based message synchronization
+- [x] Message transmission between admin and staff
+- [ ] Read/unread status management
+- [x] File transfer and attachment support (supports various formats such as images, videos, PDFs)
 
 ---
 
-## 7. 重要な注意事項
-1. **既存コードの保護**: `src/app/projects/` 配下の既存機能には一切触れないこと。
-2. **外部ライブラリ**: DNDライブラリ等の追加は不要。標準Web APIを活用する。
-3. **Admin制限**: `isAdmin === true` のユーザーのみがDB管理にアクセスできる。
-4. **チャット連携**: スタッフと管理者双方が、システム内に実装されたチャットUIを用いてやり取りを行う。
+## 6. Operation & Commands
+
+- **Dev Server**: `npm run dev` ([http://localhost:3000](http://localhost:3000))
+- **DB Initialization**: `npm run db:init`
+- **Demo Mode**: If the DB settings in `.env.local` are incomplete, the app will automatically fall back to running on in-memory demo data.
+
+---
+
+## 7. Important Notes
+1. **Protect Existing Code**: Do not touch any existing features under `src/app/projects/`.
+2. **External Libraries**: No need to add drag-and-drop libraries, etc. Utilize standard Web APIs instead.
+3. **Admin Restrictions**: Only users with `isAdmin === true` can access the DB management area.
+4. **Chat Collaboration**: Both staff and admins communicate using the chat UI implemented in the system.

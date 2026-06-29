@@ -9,10 +9,12 @@ import { PROJECT_TYPES } from '@/lib/constants';
 import { useUser } from '@/lib/userContext';
 import MemberAvatar from '@/components/MemberAvatar';
 import { avatarSelectLabel } from '@/lib/avatarUtils';
+import { useLocale } from '@/lib/localeContext';
 
 export default function NewProject() {
   const router = useRouter();
   const { user } = useUser();
+  const { t } = useLocale();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [membersList, setMembersList] = useState([]);
@@ -27,6 +29,7 @@ export default function NewProject() {
     created_by: user?.name || '',
     assigned_to: user?.name || '',
     github_repo: '',
+    system_link: '',
     architecture_overview: '',
     setup_guide: '',
     next_actions: '',
@@ -204,6 +207,16 @@ export default function NewProject() {
             <p className="form-help" style={{ marginTop: 'var(--sp-2)' }}>
               作成後、「データ管理」タブに「ドキュメント」「資料」「メモ」フォルダが自動作成されます。メモ・ファイル・リンクを保存できます。
             </p>
+            <div className="form-group" style={{ marginTop: 'var(--sp-4)' }}>
+              <label className="form-label">{t('project.systemLink')}</label>
+              <input
+                type="url"
+                value={form.system_link}
+                onChange={(e) => handleChange('system_link', e.target.value)}
+                placeholder="https://example.com"
+              />
+              <p className="form-help">{t('project.systemLinkHint')}</p>
+            </div>
             {isDevelopment && (
               <div className="form-group" style={{ marginTop: 'var(--sp-4)' }}>
                 <label className="form-label">GitHubリポジトリ（任意）</label>

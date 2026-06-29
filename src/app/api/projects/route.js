@@ -21,6 +21,13 @@ export async function GET() {
       SELECT 
         p.*,
         (
+          SELECT link_url 
+          FROM project_items 
+          WHERE project_id = p.id AND item_type = 'link' 
+          ORDER BY created_at DESC 
+          LIMIT 1
+        ) as uploaded_link,
+        (
           SELECT 
             CASE 
               WHEN COUNT(*) = 0 THEN 0
@@ -46,21 +53,6 @@ export async function GET() {
 
 // POST /api/projects — Create a project
 export async function POST(request) {
-  if (!turso) {
-    const body = await request.json();
-    const projectType = body.project_type === 'general' ? 'general' : 'development';
-    const newProject = {
-      ...body,
-      project_type: projectType,
-      github_repo: projectType === 'general' ? '' : (body.github_repo || ''),
-      id: `demo-${Date.now()}`,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-    DEMO_PROJECTS.unshift(newProject);
-    return NextResponse.json({ data: newProject });
-  }
-
   try {
     await ensureProjectsSchema();
     const body = await request.json();
@@ -69,12 +61,27 @@ export async function POST(request) {
 
     const projectType = body.project_type === 'general' ? 'general' : 'development';
     const githubRepo = projectType === 'general' ? '' : (body.github_repo || '');
+    const systemLink = body.system_link || '';
     const adminNames = await fetchAdminMemberNames();
     const assignedTo = mergeAdminsIntoAssignedTo(body.assigned_to || '', adminNames);
 
+    if (!turso) {
+      const newProject = {
+        ...body,
+        project_type: projectType,
+        github_repo: githubRepo,
+        system_link: systemLink,
+        id: `demo-${Date.now()}`,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      DEMO_PROJECTS.unshift(newProject);
+      return NextResponse.json({ data: newProject });
+    }
+
     await turso.execute({
-      sql: `INSERT INTO projects (id, name, description, status, progress_percent, difficulty, ai_tools, created_by, assigned_to, github_repo, project_type, architecture_overview, setup_guide, next_actions, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      sql: `INSERT INTO projects (id, name, description, status, progress_percent, difficulty, ai_tools, created_by, assigned_to, github_repo, project_type, system_link, architecture_overview, setup_guide, next_actions, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         id,
         body.name || '',
@@ -87,6 +94,7 @@ export async function POST(request) {
         assignedTo,
         githubRepo,
         projectType,
+        systemLink,
         body.architecture_overview || '',
         body.setup_guide || '',
         body.next_actions || '',

@@ -131,11 +131,11 @@ function formatJstClock(date) {
   return `${pickPart(parts, 'hour')}:${pickPart(parts, 'minute')}`;
 }
 
-export function formatDate(dateString) {
+export function formatDate(dateString, locale = 'ja') {
   if (!dateString) return '';
   const date = parseAppDate(dateString);
   if (!date) return '';
-  return date.toLocaleDateString('ja-JP', {
+  return date.toLocaleDateString(intlLocale(locale), {
     timeZone: JST_TIMEZONE,
     year: 'numeric',
     month: 'short',
@@ -143,18 +143,23 @@ export function formatDate(dateString) {
   });
 }
 
-export function formatDateTime(dateString) {
+export function formatDateTime(dateString, locale = 'ja') {
   if (!dateString) return '';
   const date = parseAppDate(dateString);
   if (!date) return '';
-  const parts = formatJstParts(date, {
+  const datePart = date.toLocaleDateString(intlLocale(locale), {
+    timeZone: JST_TIMEZONE,
     year: 'numeric',
     month: 'short',
     day: 'numeric',
+  });
+  const timePart = date.toLocaleTimeString(intlLocale(locale), {
+    timeZone: JST_TIMEZONE,
     hour: '2-digit',
     minute: '2-digit',
+    hour12: false,
   });
-  return `${pickPart(parts, 'year')}/${pickPart(parts, 'month')}/${pickPart(parts, 'day')} ${formatJstClock(date)}`;
+  return `${datePart} ${timePart}`;
 }
 
 function intlLocale(locale = 'ja') {
@@ -446,3 +451,19 @@ export const DEMO_TASKS = [
     updated_at: '2026-04-13T09:00:00Z',
   },
 ];
+
+export const DEMO_ADDONS = [
+  {
+    id: 'addon-1',
+    name: 'Slack Workspace',
+    url: 'https://slack.com',
+    icon: '💬',
+  },
+  {
+    id: 'addon-2',
+    name: 'Figma Design',
+    url: 'https://figma.com',
+    icon: '🎨',
+  },
+];
+

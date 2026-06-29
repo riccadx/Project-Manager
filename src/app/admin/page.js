@@ -17,30 +17,13 @@ export default function AdminPage() {
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState('');
+  const [editSystemLink, setEditSystemLink] = useState('');
   const [savingRename, setSavingRename] = useState(false);
 
   const sortedMembers = useMemo(
     () => sortMembersForDisplay(members),
     [members]
   );
-
-  // Redirect non-admin users
-  if (!isAdmin) {
-    return (
-      <AppLayout>
-        <div className="page-container" style={{ maxWidth: '800px' }}>
-          <div className="empty-state">
-            <div className="empty-state-icon">🔒</div>
-            <h2 className="empty-state-title">アクセス制限</h2>
-            <p className="empty-state-desc">このページは管理者のみアクセスできます</p>
-            <button className="btn btn-primary" onClick={() => router.push('/')}>
-              ダッシュボードに戻る
-            </button>
-          </div>
-        </div>
-      </AppLayout>
-    );
-  }
 
   async function handleAddMember(e) {
     e.preventDefault();
@@ -72,11 +55,13 @@ export default function AdminPage() {
   function startRename(member) {
     setEditingId(member.id);
     setEditName(member.name);
+    setEditSystemLink(member.system_link || '');
   }
 
   function cancelRename() {
     setEditingId(null);
     setEditName('');
+    setEditSystemLink('');
   }
 
   async function saveRename(member) {
@@ -85,17 +70,13 @@ export default function AdminPage() {
       showToast('名前を入力してください', 'error');
       return;
     }
-    if (trimmed === member.name) {
-      cancelRename();
-      return;
-    }
     if (members.some((m) => m.id !== member.id && m.name === trimmed)) {
       showToast('同じ名前のメンバーが既に存在します', 'error');
       return;
     }
 
     setSavingRename(true);
-    const { error } = await renameMember(member.id, trimmed);
+    const { error } = await renameMember(member.id, trimmed, editSystemLink.trim());
     setSavingRename(false);
 
     if (error) {
@@ -103,21 +84,8 @@ export default function AdminPage() {
       return;
     }
 
-    showToast(`名前を「${trimmed}」に変更しました`, 'success');
+    showToast('更新しました', 'success');
     cancelRename();
-  }
-
-  async function confirmRemove() {
-    if (confirmDelete) {
-      await removeMember(confirmDelete.id);
-      showToast(`${confirmDelete.name} を削除しました`, 'success');
-      setConfirmDelete(null);
-    }
-  }
-
-  function showToast(message, type = 'success') {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
   }
 
   return (
@@ -126,46 +94,48 @@ export default function AdminPage() {
         <div className="page-header">
           <div className="page-header-row">
             <div>
-              <h1 className="page-title">👥 メンバー管理</h1>
-              <p className="page-description">チームメンバーの追加・名前変更・削除を行います</p>
+              <h1 className="page-title">👥 メンバー</h1>
+              <p className="page-description">チームメンバーの一覧表示およびプロフィールの管理を行います</p>
             </div>
           </div>
         </div>
 
-        {/* Add Member Form */}
-        <div className="card admin-add-card">
-          <h2 style={{ fontSize: '15px', fontWeight: 600, marginBottom: 'var(--sp-4)' }}>
-            ＋ メンバーを追加
-          </h2>
-          <form onSubmit={handleAddMember}>
-            <div className="form-row" style={{ marginBottom: 'var(--sp-4)' }}>
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">名前 *</label>
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  required
-                />
+        {/* Add Member Form (Admin only) */}
+        {isAdmin && (
+          <div className="card admin-add-card">
+            <h2 style={{ fontSize: '15px', fontWeight: 600, marginBottom: 'var(--sp-4)' }}>
+              ＋ メンバーを追加
+            </h2>
+            <form onSubmit={handleAddMember}>
+              <div className="form-row" style={{ marginBottom: 'var(--sp-4)' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">名前 *</label>
+                  <input
+                    type="text"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">ロール</label>
+                  <select value={newRole} onChange={(e) => setNewRole(e.target.value)}>
+                    <option value="member">メンバー</option>
+                    <option value="admin">管理者</option>
+                  </select>
+                </div>
               </div>
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label className="form-label">ロール</label>
-                <select value={newRole} onChange={(e) => setNewRole(e.target.value)}>
-                  <option value="member">メンバー</option>
-                  <option value="admin">管理者</option>
-                </select>
-              </div>
-            </div>
 
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={!newName.trim()}
-            >
-              ＋ 追加する
-            </button>
-          </form>
-        </div>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={!newName.trim()}
+              >
+                ＋ 追加する
+              </button>
+            </form>
+          </div>
+        )}
 
         {/* Member List */}
         <div className="card" style={{ marginTop: 'var(--sp-5)' }}>
@@ -173,84 +143,121 @@ export default function AdminPage() {
             登録メンバー（{members.length}名）
           </h2>
           <div className="admin-member-list">
-            {sortedMembers.map(member => (
-              <div key={member.id} className="admin-member-row">
-                <div className="admin-member-info">
-                  <MemberAvatar avatar={member.avatar} alt={member.name} size="md" className="admin-member-avatar" />
-                  <div className="admin-member-details">
-                    {editingId === member.id ? (
-                      <form
-                        className="admin-member-edit"
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          saveRename(member);
-                        }}
-                      >
-                        <input
-                          type="text"
-                          className="admin-member-edit-input"
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                          autoFocus
-                          required
-                        />
-                        <div className="admin-member-edit-actions">
-                          <button
-                            type="submit"
-                            className="btn btn-primary btn-sm"
-                            disabled={savingRename || !editName.trim()}
-                          >
-                            {savingRename ? '保存中...' : '保存'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={cancelRename}
-                            disabled={savingRename}
-                          >
-                            キャンセル
-                          </button>
-                        </div>
-                      </form>
-                    ) : (
-                      <>
-                        <div className="admin-member-name">
-                          {member.name}
-                          {member.id === user.id && (
-                            <span className="admin-you-badge">あなた</span>
+            {sortedMembers.map(member => {
+              const canEdit = isAdmin || (user && member.id === user.id);
+              const canDelete = isAdmin && member.id !== user.id;
+              
+              return (
+                <div key={member.id} className="admin-member-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 0', borderBottom: '1px solid var(--border)' }}>
+                  <div className="admin-member-info" style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1 }}>
+                    <MemberAvatar avatar={member.avatar} alt={member.name} size="md" className="admin-member-avatar" />
+                    <div className="admin-member-details" style={{ flex: 1 }}>
+                      {editingId === member.id ? (
+                        <form
+                          className="admin-member-edit"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            saveRename(member);
+                          }}
+                          style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%', maxWidth: '400px' }}
+                        >
+                          <input
+                            type="text"
+                            className="form-input"
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            placeholder="名前"
+                            autoFocus
+                            required
+                          />
+                          <input
+                            type="url"
+                            className="form-input"
+                            value={editSystemLink}
+                            onChange={(e) => setEditSystemLink(e.target.value)}
+                            placeholder="System Link (https://...)"
+                          />
+                          <div className="admin-member-edit-actions" style={{ display: 'flex', gap: '8px' }}>
+                            <button
+                              type="submit"
+                              className="btn btn-primary btn-sm"
+                              disabled={savingRename || !editName.trim()}
+                            >
+                              {savingRename ? '保存中...' : '保存'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={cancelRename}
+                              disabled={savingRename}
+                            >
+                              キャンセル
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                          <div className="admin-member-name" style={{ fontWeight: 'bold', fontSize: '15px' }}>
+                            {member.name}
+                            {member.id === user?.id && (
+                              <span className="admin-you-badge" style={{ marginLeft: '6px', fontSize: '11px', background: 'var(--brand)', color: 'white', padding: '2px 6px', borderRadius: '4px' }}>あなた</span>
+                            )}
+                          </div>
+                          <div className="admin-member-meta">
+                            <span className={`admin-role-badge ${member.role === 'admin' ? 'admin-role-admin' : 'admin-role-member'}`}>
+                              {member.role === 'admin' ? '👑 管理者' : '👤 メンバー'}
+                            </span>
+                          </div>
+                          {member.system_link && (
+                            <a
+                              href={member.system_link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="btn btn-secondary btn-sm"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                background: 'rgba(14, 165, 233, 0.08)',
+                                borderColor: 'rgba(14, 165, 233, 0.2)',
+                                color: 'var(--brand)',
+                                padding: '2px 8px',
+                                fontSize: '12px'
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              🔗 Link
+                            </a>
                           )}
                         </div>
-                        <div className="admin-member-meta">
-                          <span className={`admin-role-badge ${member.role === 'admin' ? 'admin-role-admin' : 'admin-role-member'}`}>
-                            {member.role === 'admin' ? '👑 管理者' : '👤 メンバー'}
-                          </span>
-                        </div>
-                      </>
-                    )}
+                      )}
+                    </div>
                   </div>
+                  {editingId !== member.id && (
+                    <div className="admin-member-actions" style={{ display: 'flex', gap: '8px' }}>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => startRename(member)}
+                        >
+                          編集
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={() => handleRemoveMember(member)}
+                        >
+                          削除
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
-                {editingId !== member.id && (
-                  <div className="admin-member-actions">
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => startRename(member)}
-                    >
-                      名前変更
-                    </button>
-                    {member.id !== user.id && (
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        onClick={() => handleRemoveMember(member)}
-                      >
-                        削除
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 

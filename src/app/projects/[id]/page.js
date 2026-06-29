@@ -7,17 +7,19 @@ import AppLayout from '@/components/AppLayout';
 import ProjectStoragePanel from '@/components/ProjectStoragePanel';
 import TaskAssigneePicker from '@/components/TaskAssigneePicker';
 import TaskAssigneeBadges from '@/components/TaskAssigneeBadges';
-import { getProject, updateProject, deleteProject, getHandoffNotes, createHandoffNote, getActivityLogs, createActivityLog, getMembers, getTasks, createTask, updateTask, deleteTask, reorderTask } from '@/lib/data';
+import { getProject, updateProject, deleteProject, getHandoffNotes, createHandoffNote, getActivityLogs, createActivityLog, getMembers, getTasks, createTask, updateTask, deleteTask, reorderTask, getProjectStorage, createProjectItem, updateProjectStorage, deleteProjectStorage } from '@/lib/data';
 import { getStatusInfo, formatDate, formatDateTime, PROJECT_STATUSES, PROJECT_TYPES, TASK_STATUSES, TASK_PRIORITIES, TASK_CATEGORIES, getTaskStatusInfo, getTaskPriorityInfo, getTaskCategoryInfo, isTaskAssignedTo, getProjectTypeInfo } from '@/lib/constants';
 import { sortTasksForDisplay, bumpTaskToBottomInList } from '@/lib/taskOrder';
 import { useUser } from '@/lib/userContext';
 import MemberAvatar from '@/components/MemberAvatar';
 import { avatarSelectLabel } from '@/lib/avatarUtils';
+import { useLocale } from '@/lib/localeContext';
 
 export default function ProjectDetail({ params }) {
   const { id } = use(params);
   const router = useRouter();
   const { user } = useUser();
+  const { locale, t } = useLocale();
   const [project, setProject] = useState(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -53,6 +55,176 @@ export default function ProjectDetail({ params }) {
   };
   const [taskForm, setTaskForm] = useState(emptyTaskForm);
   const [taskAssigneeFilter, setTaskAssigneeFilter] = useState('all');
+
+  // Project feedback comments (Overview tab bottom)
+  const [projectComments, setProjectComments] = useState([]);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [newCommentText, setNewCommentText] = useState('');
+  const [sendingComment, setSendingComment] = useState(false);
+
+  async function loadProjectComments() {
+    setCommentsLoading(true);
+    try {
+      const res = await fetch(`/api/comments?project_id=${id}`);
+      const json = await res.json();
+      if (json.data) {
+        setProjectComments(json.data);
+        const unread = json.data.some(c => c.author_name !== user?.name && !JSON.parse(c.read_by || '[]').includes(user?.name));
+        if (unread && user?.name) {
+          await fetch('/api/comments', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ project_id: id, reader_name: user.name }),
+          });
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setCommentsLoading(false);
+    }
+  }
+
+  async function handleSendFeedbackComment(e) {
+    e.preventDefault();
+    if (!newCommentText.trim() || sendingComment) return;
+    setSendingComment(true);
+    try {
+      const res = await fetch('/api/comments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          project_id: id,
+          author_name: user?.name || 'Guest',
+          author_avatar: user?.avatar || '👤',
+          message: newCommentText.trim(),
+          attachments: []
+        }),
+      });
+      const json = await res.json();
+      if (json.data) {
+        setNewCommentText('');
+        showToast(t('settings.saved'));
+        await loadProjectComments();
+        await createActivityLog({
+          project_id: id,
+          actor_name: user?.name || 'System',
+          actor_avatar: user?.avatar || '👨‍💻',
+          action: 'comment_posted',
+          details: newCommentText.trim().substring(0, 60),
+        });
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setSendingComment(false);
+    }
+  }
+
+  // Project link items (under Links tab)
+  const [projectLinks, setProjectLinks] = useState([]);
+  const [linksLoading, setLinksLoading] = useState(false);
+  const [newLinkName, setNewLinkName] = useState('');
+  const [newLinkUrl, setNewLinkUrl] = useState('');
+  const [addingLink, setAddingLink] = useState(false);
+  const [isEditingLink, setIsEditingLink] = useState(false);
+  const [editingLinkId, setEditingLinkId] = useState('');
+
+  async function loadProjectLinks() {
+    setLinksLoading(true);
+    const { data } = await getProjectStorage(id);
+    if (data && data.items) {
+      const links = data.items.filter(item => item.item_type === 'link');
+      setProjectLinks(links);
+      if (links.length > 0) {
+        setNewLinkName(links[0].name);
+        setNewLinkUrl(links[0].link_url);
+        setIsEditingLink(true);
+        setEditingLinkId(links[0].id);
+      } else {
+        setNewLinkName('');
+        setNewLinkUrl('');
+        setIsEditingLink(false);
+        setEditingLinkId('');
+      }
+    }
+    setLinksLoading(false);
+  }
+
+  async function handleAddProjectLink(e) {
+    e.preventDefault();
+    if (!newLinkName.trim() || !newLinkUrl.trim()) return;
+    setAddingLink(true);
+
+    const isEdit = isEditingLink && editingLinkId;
+    if (isEdit) {
+      const { error: updateError } = await updateProjectStorage(id, {
+        kind: 'item',
+        id: editingLinkId,
+        name: newLinkName.trim(),
+        link_url: newLinkUrl.trim()
+      });
+      setAddingLink(false);
+      if (updateError) {
+        alert(`Error: ${updateError}`);
+        return;
+      }
+      setIsEditingLink(false);
+      setEditingLinkId('');
+    } else {
+      const payload = {
+        item_type: 'link',
+        name: newLinkName.trim(),
+        link_url: newLinkUrl.trim(),
+        folder_id: '',
+        created_by: user?.name || '',
+      };
+      const { error: createError } = await createProjectItem(id, payload);
+      setAddingLink(false);
+      if (createError) {
+        alert(`Error: ${createError}`);
+        return;
+      }
+    }
+
+    setNewLinkName('');
+    setNewLinkUrl('');
+    showToast(t('settings.saved'));
+    await loadProjectLinks();
+    
+    // Record activity log
+    await createActivityLog({
+      project_id: id,
+      actor_name: user?.name || 'System',
+      actor_avatar: user?.avatar || '👨‍💻',
+      action: isEdit ? 'link_updated' : 'link_created',
+      details: `${newLinkName.trim()} (${newLinkUrl.trim()})`,
+    });
+  }
+
+  async function handleDeleteProjectLink(itemId, linkName) {
+    if (!confirm(t('chat.revokeConfirm') || 'Are you sure?')) return;
+    const { error: deleteError } = await deleteProjectStorage(id, 'item', itemId);
+    if (deleteError) {
+      alert(`Error: ${deleteError}`);
+      return;
+    }
+    setIsEditingLink(false);
+    setEditingLinkId('');
+    setNewLinkName('');
+    setNewLinkUrl('');
+    showToast(t('settings.saved'));
+    await loadProjectLinks();
+
+    // Record activity log
+    await createActivityLog({
+      project_id: id,
+      actor_name: user?.name || 'System',
+      actor_avatar: user?.avatar || '👨‍💻',
+      action: 'link_deleted',
+      details: linkName,
+    });
+  }
 
   const showOnlyMyTasks = taskAssigneeFilter === 'mine' && !!user?.name;
   const visibleProjectTasks = showOnlyMyTasks
@@ -131,6 +303,8 @@ export default function ProjectDetail({ params }) {
     if (activeTab === 'handoff') loadHandoffNotes();
     if (activeTab === 'activity') loadActivityLogs();
     if (activeTab === 'tasks') loadProjectTasks();
+    if (activeTab === 'links') loadProjectLinks();
+    if (activeTab === 'overview') loadProjectComments();
   }, [activeTab, id]);
 
   function showToast(message, type = 'success') {
@@ -263,9 +437,9 @@ export default function ProjectDetail({ params }) {
         <div className="page-container">
           <div className="empty-state">
             <div className="empty-state-icon">🔍</div>
-            <h2 className="empty-state-title">プロジェクトが見つかりません</h2>
+            <h2 className="empty-state-title">{t('project.notFound')}</h2>
             <Link href="/" className="btn btn-primary" style={{ marginTop: 'var(--sp-4)' }}>
-              ダッシュボードに戻る
+              {t('project.backToDashboard')}
             </Link>
           </div>
         </div>
@@ -280,11 +454,12 @@ export default function ProjectDetail({ params }) {
   const editIsDevelopment = (editForm.project_type || project.project_type || 'development') === 'development';
 
   const tabs = [
-    { key: 'tasks', label: 'タスク', icon: '✅' },
-    { key: 'storage', label: 'データ管理', icon: '📁' },
-    { key: 'overview', label: '概要', icon: '📋' },
-    { key: 'activity', label: '活動ログ', icon: '📜' },
-    ...(isDevelopment ? [{ key: 'github', label: 'Git / GitHub', icon: '🔗' }] : []),
+    { key: 'tasks', label: t('project.tabTasks'), icon: '✅' },
+    { key: 'storage', label: t('project.tabStorage'), icon: '📁' },
+    { key: 'overview', label: t('project.tabOverview'), icon: '📋' },
+    { key: 'activity', label: t('project.tabActivity'), icon: '📜' },
+    { key: 'links', label: t('project.tabLinks'), icon: '🔗' },
+    ...(isDevelopment ? [{ key: 'github', label: t('project.tabGithub'), icon: '🔗' }] : []),
   ];
 
   const ACTION_LABELS = {
@@ -302,7 +477,7 @@ export default function ProjectDetail({ params }) {
   return (
     <AppLayout>
       <div className="page-container">
-        <Link href="/" className="back-link">← ダッシュボードに戻る</Link>
+        <Link href="/" className="back-link">{t('project.backToDashboard')}</Link>
 
         {/* Header */}
         <div className="detail-header">
@@ -319,34 +494,41 @@ export default function ProjectDetail({ params }) {
             )}
             <div className="detail-meta">
               <span className={`project-type-badge type-${typeInfo.value}`}>
-                {typeInfo.icon} {typeInfo.label}
+                {typeInfo.icon} {t(`type.${typeInfo.value}`) || typeInfo.label}
               </span>
               <span className="detail-meta-item" style={{display:'flex', gap:'8px', alignItems:'center'}}>
-                <span>👑 リーダー: {(project.assigned_to || '').split(', ').filter(Boolean)[0] || project.created_by || '未設定'}</span>
+                <span>👑 {t('project.leader')}: {(project.assigned_to || '').split(', ').filter(Boolean)[0] || project.created_by || t('chat.unassigned')}</span>
                 {(project.assigned_to || '').split(', ').filter(Boolean).length > 1 && (
-                  <span style={{ color: 'var(--text-3)' }}>|  👥 メンバー: {(project.assigned_to || '').split(', ').filter(Boolean).slice(1).join(', ')}</span>
+                  <span style={{ color: 'var(--text-3)' }}>|  👥 {t('project.members')}: {(project.assigned_to || '').split(', ').filter(Boolean).slice(1).join(', ')}</span>
                 )}
               </span>
               {isDevelopment && project.github_repo && (
                 <span className="detail-meta-item">🔗 {project.github_repo}</span>
               )}
-              <span className="detail-meta-item">更新: {formatDateTime(project.updated_at)}</span>
+              {project.system_link && (
+                <span className="detail-meta-item">
+                  🔌 <a href={project.system_link} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>
+                    {t('project.systemLink')}
+                  </a>
+                </span>
+              )}
+              <span className="detail-meta-item">{t('project.updated')}: {formatDateTime(project.updated_at, locale)}</span>
             </div>
           </div>
           <div style={{ display: 'flex', gap: 'var(--sp-2)', flexShrink: 0 }}>
             {editing ? (
               <>
                 <button className="btn btn-secondary" onClick={() => { setEditing(false); setEditForm({ ...project }); }}>
-                  キャンセル
+                  {t('project.cancel')}
                 </button>
                 <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
-                  {saving ? '保存中...' : '保存'}
+                  {saving ? t('project.saving') : t('project.save')}
                 </button>
               </>
             ) : (
               <>
-                <button className="btn btn-secondary" onClick={() => setEditing(true)}>編集</button>
-                <button className="btn btn-danger" onClick={() => setShowDeleteConfirm(true)}>削除</button>
+                <button className="btn btn-secondary" onClick={() => setEditing(true)}>{t('project.edit')}</button>
+                <button className="btn btn-danger" onClick={() => setShowDeleteConfirm(true)}>{t('project.delete')}</button>
               </>
             )}
           </div>
@@ -356,16 +538,16 @@ export default function ProjectDetail({ params }) {
         <div className="card" style={{ marginBottom: 'var(--sp-5)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--sp-3)', flexWrap: 'wrap', gap: 'var(--sp-2)' }}>
             <h3 style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', margin: 0, whiteSpace: 'nowrap' }}>
-              進捗状況
+              {t('project.progress')}
               <select 
                 className={`status-badge ${statusInfo.className}`}
                 value={project.status}
                 onChange={handleStatusChange}
                 style={{ appearance: 'none', WebkitAppearance: 'none', border: 'none', outline: 'none', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'center', fontSize: '13px', paddingTop: '2px', paddingBottom: '2px' }}
-                title="クリックしてステータスを変更"
+                title={t('project.editTitle')}
               >
                 {PROJECT_STATUSES.map(s => (
-                  <option key={s.value} value={s.value} style={{color: 'initial'}}>{s.label}</option>
+                  <option key={s.value} value={s.value} style={{color: 'initial'}}>{t(`dashboard.status.${s.value}`) || s.label}</option>
                 ))}
               </select>
             </h3>
@@ -373,7 +555,7 @@ export default function ProjectDetail({ params }) {
               <span className="progress-text">{taskProgress}%</span>
               {projectTasks.length > 0 && (
                 <span style={{ fontSize: '12px', color: 'var(--text-3)' }}>
-                  {projectTasks.filter(t => t.status === 'done').length}/{projectTasks.length} タスク完了
+                  {projectTasks.filter(t => t.status === 'done').length}/{projectTasks.length} {t('project.tasksCompleted')}
                 </span>
               )}
             </div>
@@ -444,6 +626,16 @@ export default function ProjectDetail({ params }) {
                   }
                 </select>
               </div>
+              <div style={{ marginTop: 'var(--sp-4)' }}>
+                <label className="form-label">{t('project.systemLink')}</label>
+                <input
+                  type="url"
+                  value={editForm.system_link || ''}
+                  onChange={(e) => handleEditChange('system_link', e.target.value)}
+                  placeholder="https://example.com"
+                />
+                <p className="form-help">{t('project.systemLinkHint')}</p>
+              </div>
               {editIsDevelopment && (
                 <div style={{ marginTop: 'var(--sp-4)' }}>
                   <label className="form-label">GitHubリポジトリ</label>
@@ -497,6 +689,80 @@ export default function ProjectDetail({ params }) {
                   {project.description || '概要が設定されていません'}
                 </p>
               )}
+
+              {/* 💬 コメントセクション */}
+              <div style={{ marginTop: 'var(--sp-6)', paddingTop: 'var(--sp-5)', borderTop: '1px solid var(--border)' }}>
+                <h4 className="detail-section-title" style={{ fontSize: '16px', display: 'flex', alignItems: 'center', gap: '8px', marginBottom: 'var(--sp-4)' }}>
+                  💬 {t('project.feedbackTitle')}
+                </h4>
+
+                {/* コメント投稿フォーム */}
+                <form onSubmit={handleSendFeedbackComment} style={{ display: 'flex', gap: 'var(--sp-3)', marginBottom: 'var(--sp-5)', alignItems: 'flex-start' }}>
+                  <div style={{ flexShrink: 0, marginTop: '4px' }}>
+                    <MemberAvatar avatar={user?.avatar || '👤'} alt="" size="sm" />
+                  </div>
+                  <div style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', gap: 'var(--sp-2)' }}>
+                    <textarea
+                      rows={2}
+                      className="form-input"
+                      value={newCommentText}
+                      onChange={e => setNewCommentText(e.target.value)}
+                      placeholder={t('project.commentPlaceholder')}
+                      required
+                      style={{ background: 'rgba(0, 0, 0, 0.2)', border: '1px solid var(--border)', borderRadius: 'var(--r-md)', padding: 'var(--sp-3)', color: 'var(--text-1)', fontSize: '13px' }}
+                    />
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      disabled={sendingComment || !newCommentText.trim()}
+                      style={{ alignSelf: 'flex-end', padding: '6px 16px', fontSize: '12px' }}
+                    >
+                      {sendingComment ? '...' : t('project.sendComment')}
+                    </button>
+                  </div>
+                </form>
+
+                {/* コメント一覧 */}
+                {commentsLoading ? (
+                  <div style={{ display: 'flex', justifyContent: 'center', padding: 'var(--sp-4)' }}>
+                    <div className="loading-spinner" />
+                  </div>
+                ) : projectComments.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: 'var(--sp-4) 0', color: 'var(--text-3)', fontSize: '13px' }}>
+                    まだコメントはありません
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-4)' }}>
+                    {projectComments.map(c => {
+                      const readers = JSON.parse(c.read_by || '[]');
+                      const isUnread = c.author_name !== user?.name && !readers.includes(user?.name);
+                      return (
+                        <div key={c.id} style={{ display: 'flex', gap: 'var(--sp-3)', background: 'rgba(255, 255, 255, 0.02)', padding: 'var(--sp-3)', borderRadius: 'var(--r-md)', border: '1px solid var(--border)' }}>
+                          <div style={{ flexShrink: 0 }}>
+                            <MemberAvatar avatar={c.author_avatar} alt="" size="sm" />
+                          </div>
+                          <div style={{ flexGrow: 1 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                <span style={{ fontWeight: '600', color: 'var(--text-1)', fontSize: '13px' }}>{c.author_name}</span>
+                                {isUnread && (
+                                  <span className="badge-neon-new" style={{ fontSize: '9px', padding: '1px 4px' }}>
+                                    {t('project.newBadge')}
+                                  </span>
+                                )}
+                              </div>
+                              <span style={{ color: 'var(--text-3)', fontSize: '11px' }}>{formatDateTime(c.created_at)}</span>
+                            </div>
+                            <p style={{ margin: 0, color: 'var(--text-2)', fontSize: '13px', whiteSpace: 'pre-wrap', lineHeight: '1.5' }}>
+                              {c.message}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -531,6 +797,81 @@ export default function ProjectDetail({ params }) {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── システムリンクタブ ── */}
+          {activeTab === 'links' && (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-4)', flexWrap: 'wrap', gap: 'var(--sp-2)' }}>
+                <h3 className="detail-section-title" style={{ margin: 0 }}>🔗 {t('project.tabLinks')}</h3>
+              </div>
+
+              {/* Add / Edit form */}
+              <form onSubmit={handleAddProjectLink} className="addon-form card" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-3)', marginBottom: 'var(--sp-5)', background: 'var(--bg-raised)' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--sp-3)' }}>
+                  <div>
+                    <label className="form-label" style={{ fontSize: '12px' }}>{t('project.linkName')}</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={newLinkName}
+                      onChange={e => setNewLinkName(e.target.value)}
+                      placeholder="Slack, Notion, Staging..."
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label" style={{ fontSize: '12px' }}>{t('project.linkUrl')}</label>
+                    <input
+                      type="url"
+                      className="form-input"
+                      value={newLinkUrl}
+                      onChange={e => setNewLinkUrl(e.target.value)}
+                      placeholder="https://example.com"
+                      required
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={addingLink}
+                  style={{ alignSelf: 'flex-end', padding: 'var(--sp-2) var(--sp-4)' }}
+                >
+                  {addingLink ? '...' : (isEditingLink ? 'Update Link' : t('project.addLink'))}
+                </button>
+              </form>
+
+              {/* List (Only 1 item displayed as a premium card) */}
+              {linksLoading ? (
+                <div className="loading-container"><div className="loading-spinner" /></div>
+              ) : projectLinks.length === 0 ? (
+                <div className="empty-state" style={{ padding: 'var(--sp-6) 0' }}>
+                  <div className="empty-state-icon">🔗</div>
+                  <p className="empty-state-desc">{t('project.noLinks')}</p>
+                </div>
+              ) : (
+                <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'var(--sp-4)', background: 'var(--bg-raised)', border: '1px solid var(--border)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)' }}>
+                    <span style={{ fontSize: '24px' }}>🔗</span>
+                    <div>
+                      <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 'bold', color: 'var(--text-1)' }}>{projectLinks[0].name}</h4>
+                      <a href={projectLinks[0].link_url} target="_blank" rel="noopener noreferrer" style={{ fontSize: '13px', color: 'var(--brand)', textDecoration: 'underline' }}>
+                        {projectLinks[0].link_url}
+                      </a>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ color: 'var(--error)', borderColor: 'var(--error)', background: 'transparent' }}
+                    onClick={() => handleDeleteProjectLink(projectLinks[0].id, projectLinks[0].name)}
+                  >
+                    {t('project.delete')}
+                  </button>
                 </div>
               )}
             </div>
@@ -632,22 +973,21 @@ export default function ProjectDetail({ params }) {
             </div>
           )}
 
-          {/* ── タスクタブ ── */}
           {activeTab === 'tasks' && (
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-5)', flexWrap: 'wrap', gap: 'var(--sp-3)' }}>
                 <div>
-                  <h3 className="detail-section-title" style={{ marginBottom: 0 }}>✅ タスク管理</h3>
+                  <h3 className="detail-section-title" style={{ marginBottom: 0 }}>✅ {t('project.tasksTitle')}</h3>
                   <p style={{ fontSize: '12px', color: 'var(--text-3)', marginTop: 'var(--sp-1)' }}>
                     {showOnlyMyTasks ? (
                       <>
-                        自分: {visibleProjectTasks.filter(t => t.status === 'done').length}/{visibleProjectTasks.length} 完了
+                        {t('project.onlyMe')}{visibleProjectTasks.filter(t => t.status === 'done').length}/{visibleProjectTasks.length} {t('project.completed')}
                         {projectTasks.length > visibleProjectTasks.length && (
-                          <span>（プロジェクト全体: {projectTasks.filter(t => t.status === 'done').length}/{projectTasks.length}）</span>
+                          <span>{t('project.projectTotal')}{projectTasks.filter(t => t.status === 'done').length}/{projectTasks.length}）</span>
                         )}
                       </>
                     ) : (
-                      <>{projectTasks.filter(t => t.status === 'done').length}/{projectTasks.length} 完了</>
+                      <>{projectTasks.filter(t => t.status === 'done').length}/{projectTasks.length} {t('project.completed')}</>
                     )}
                   </p>
                 </div>
@@ -658,8 +998,8 @@ export default function ProjectDetail({ params }) {
                       onChange={(e) => setTaskAssigneeFilter(e.target.value)}
                       style={{ fontSize: '12px', maxWidth: '140px' }}
                     >
-                      <option value="all">すべて</option>
-                      <option value="mine">自分のタスク</option>
+                      <option value="all">{t('project.filterAll')}</option>
+                      <option value="mine">{t('project.myTasks')}</option>
                     </select>
                   )}
                   <button className="btn btn-primary btn-sm" onClick={() => {
@@ -672,7 +1012,7 @@ export default function ProjectDetail({ params }) {
                       sort_order: projectTasks.length,
                     });
                     setShowTaskModal(true);
-                  }}>＋ タスクを追加</button>
+                  }}>{t('project.addTask')}</button>
                 </div>
               </div>
 

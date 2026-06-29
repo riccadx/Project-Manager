@@ -46,7 +46,7 @@ export async function POST(request) {
   }
 }
 
-// PUT /api/members — Update member (name / avatar)
+// PUT /api/members — Update member (name / avatar / system_link)
 export async function PUT(request) {
   if (!turso) {
     return NextResponse.json({ error: 'デモモードではAPI経由の更新できません' }, { status: 400 });
@@ -54,7 +54,7 @@ export async function PUT(request) {
 
   try {
     const body = await request.json();
-    const { id, avatar, name } = body;
+    const { id, avatar, name, system_link } = body;
 
     if (!id) {
       return NextResponse.json({ error: 'id is required' }, { status: 400 });
@@ -75,6 +75,11 @@ export async function PUT(request) {
     if (avatar !== undefined) {
       updates.push('avatar = ?');
       args.push(String(avatar).trim());
+    }
+
+    if (system_link !== undefined) {
+      updates.push('system_link = ?');
+      args.push(String(system_link).trim());
     }
 
     if (updates.length === 0) {

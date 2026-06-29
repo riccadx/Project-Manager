@@ -26,7 +26,7 @@ function assigneeLabel(project) {
   return `👤 ${project.created_by || '—'}`;
 }
 
-function ProjectListTable({ sortedProjects, onRowClick, t }) {
+function ProjectListTable({ sortedProjects, onRowClick, t, locale }) {
   return (
     <div className="card table-scroll-wrap" style={{ padding: 0 }}>
       <table className="project-list-table task-list-table">
@@ -38,6 +38,7 @@ function ProjectListTable({ sortedProjects, onRowClick, t }) {
             <th>{t('dashboard.col.progress')}</th>
             <th>{t('dashboard.col.assignee')}</th>
             <th>{t('dashboard.col.updated')}</th>
+            <th>{t('dashboard.col.system')}</th>
           </tr>
         </thead>
         <tbody>
@@ -47,7 +48,6 @@ function ProjectListTable({ sortedProjects, onRowClick, t }) {
             const typeInfo = getProjectTypeInfo(project.project_type || 'development');
             const typeLabel = t(`type.${typeInfo.value}`) || typeInfo.label;
             const progress = project.progress_percent || 0;
-            const isDev = typeInfo.value === 'development';
 
             return (
               <tr
@@ -59,14 +59,6 @@ function ProjectListTable({ sortedProjects, onRowClick, t }) {
                   <div className="project-list-name">{project.name}</div>
                   {project.description && (
                     <div className="project-list-desc">{project.description}</div>
-                  )}
-                  {isDev && project.github_repo && (
-                    <span style={{
-                      fontSize: '10px', color: 'var(--accent)', marginTop: '4px',
-                      display: 'inline-flex', alignItems: 'center', gap: '2px',
-                    }}>
-                      🔗 GitHub
-                    </span>
                   )}
                 </td>
                 <td>
@@ -95,7 +87,22 @@ function ProjectListTable({ sortedProjects, onRowClick, t }) {
                   {assigneeLabel(project)}
                 </td>
                 <td style={{ color: 'var(--text-3)', fontSize: '12px' }}>
-                  {formatDate(project.updated_at)}
+                  {formatDate(project.updated_at, locale)}
+                </td>
+                <td onClick={(e) => e.stopPropagation()}>
+                  {(project.system_link || project.uploaded_link || project.github_repo) ? (
+                    <a
+                      href={project.system_link || project.uploaded_link || project.github_repo}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-secondary"
+                      style={{ padding: '4px 8px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                    >
+                      🔗 Link
+                    </a>
+                  ) : (
+                    <span style={{ color: 'var(--text-3)', fontSize: '12px' }}>—</span>
+                  )}
                 </td>
               </tr>
             );
@@ -109,7 +116,7 @@ function ProjectListTable({ sortedProjects, onRowClick, t }) {
 export default function Dashboard() {
   const router = useRouter();
   const { user, isAdmin } = useUser();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isDemo, setIsDemo] = useState(false);
@@ -214,6 +221,7 @@ export default function Dashboard() {
             sortedProjects={sortedProjects}
             onRowClick={(id) => router.push(`/projects/${id}`)}
             t={t}
+            locale={locale}
           />
         )}
       </div>
