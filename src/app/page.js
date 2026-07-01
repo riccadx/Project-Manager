@@ -67,7 +67,11 @@ function ProjectListTable({ sortedProjects, onRowClick, t, locale }) {
                   </span>
                 </td>
                 <td>
-                  <span className={`status-badge ${statusInfo.className}`}>{statusLabel}</span>
+                  {progress === 100 ? (
+                    <span className="status-badge status-done">{t('dashboard.status.done')}</span>
+                  ) : (
+                    <span className={`status-badge ${statusInfo.className}`}>{statusLabel}</span>
+                  )}
                 </td>
                 <td style={{ whiteSpace: 'normal' }}>
                   <div className="project-list-progress">
@@ -76,11 +80,17 @@ function ProjectListTable({ sortedProjects, onRowClick, t, locale }) {
                         className="progress-bar-fill"
                         style={{
                           width: `${progress}%`,
-                          background: STATUS_COLOR[project.status] || 'var(--cta)',
+                          background: progress === 100 ? '#10b981' : (progress < 35 ? '#f59e0b' : '#0ea5e9'),
                         }}
                       />
                     </div>
-                    <span className="progress-text mono">{progress}%</span>
+                    {progress === 100 ? (
+                      <span className="progress-completed-badge">
+                        {t('project.completed')}
+                      </span>
+                    ) : (
+                      <span className="progress-text mono">{progress}%</span>
+                    )}
                   </div>
                 </td>
                 <td style={{ color: 'var(--text-2)', fontSize: '12px' }}>

@@ -4354,3 +4354,35 @@ select {
   color: var(--brand) !important;
 }
 
+/* Progress transitions and premium completion badges */
+.progress-completed-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  background: rgba(16, 185, 129, 0.08) !important;
+  border: 1px solid rgba(16, 185, 129, 0.25) !important;
+  color: #10b981 !important;
+  font-weight: 600 !important;
+  font-size: 11px !important;
+  padding: 2px 8px !important;
+  border-radius: var(--r-full) !important;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.12) !important;
+  animation: pulse-completed-badge 2s infinite ease-in-out !important;
+  white-space: nowrap !important;
+}
+
+@keyframes pulse-completed-badge {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.1);
+    border-color: rgba(16, 185, 129, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 14px rgba(16, 185, 129, 0.25);
+    border-color: rgba(16, 185, 129, 0.5);
+  }
+}
+
+.progress-bar-fill {
+  transition: width var(--dur-slow) var(--ease), background-color var(--dur-slow) var(--ease) !important;
+}
+

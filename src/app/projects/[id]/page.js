@@ -385,7 +385,7 @@ export default function ProjectDetail({ params }) {
       showToast('更新に失敗しました', 'error');
     } else {
       showToast('ステータスを変更しました');
-      await createActivity({
+      await createActivityLog({
         project_id: id,
         actor_name: user?.name || '',
         actor_avatar: user?.avatar || '👨‍💻',
